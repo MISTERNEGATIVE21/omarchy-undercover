@@ -143,15 +143,41 @@ save_previous_desktop_state() {
         fi
     fi
 
-    # 4. Stock Omarchy floating dock state
-    local cur_dock="enabled"
+    # 4. Snapshot shell.json and stock Omarchy floating dock state when leaving genuine Omarchy mode
     local shell_json="$HOME/.config/omarchy/shell.json"
-    if [[ -f "$shell_json" ]] && command_exists jq; then
-        if jq -e '.disabledPlugins // [] | index("omarchy.dock")' "$shell_json" >/dev/null 2>&1; then
-            cur_dock="disabled"
+    local cur_state=""
+    [[ -f "${STATE_FILE:-$STATE_DIR/state}" ]] && cur_state=$(cat "${STATE_FILE:-$STATE_DIR/state}" 2>/dev/null | tr -d '[:space:]')
+    local in_camouflage=0
+    case "$cur_state" in
+        mac*|win11*|windows*|apple*|ios*) in_camouflage=1 ;;
+    esac
+    if (( ! in_camouflage )) && [[ -f "$shell_json" ]]; then
+        if command_exists jq; then
+            if jq -e 'any((.. | objects | .id? | strings), (.. | arrays | .[] | strings); test("^(mac-|win11-)"))' "$shell_json" >/dev/null 2>&1; then
+                in_camouflage=1
+            fi
+        elif grep -qE '"(mac|win11)-' "$shell_json" 2>/dev/null; then
+            in_camouflage=1
         fi
     fi
-    if [[ ! -f "$STATE_DIR/previous_stock_dock_state" ]]; then
+
+    if (( ! in_camouflage )); then
+        if [[ -f "$shell_json" ]]; then
+            if command_exists jq; then
+                if jq -e . "$shell_json" >/dev/null 2>&1; then
+                    cp -f "$shell_json" "$STATE_DIR/previous_shell.json"
+                fi
+            else
+                cp -f "$shell_json" "$STATE_DIR/previous_shell.json"
+            fi
+        fi
+
+        local cur_dock="enabled"
+        if [[ -f "$shell_json" ]] && command_exists jq; then
+            if jq -e '.disabledPlugins // [] | index("omarchy.dock")' "$shell_json" >/dev/null 2>&1; then
+                cur_dock="disabled"
+            fi
+        fi
         echo "$cur_dock" > "$STATE_DIR/previous_stock_dock_state"
     fi
 }
@@ -401,7 +427,7 @@ restore_shell_from_baseline() {
     local baseline="${1:-}"
     local restored=false
 
-    # Helper function to sanitize a candidate shell.json removing undercover/mac/win11 items
+    # Helper function to sanitize a candidate shell.json, removing only mac-/win11- camouflage items
     sanitize_and_apply_shell_json() {
         local src="$1"
         [[ -f "$src" ]] || return 1
@@ -410,14 +436,19 @@ restore_shell_from_baseline() {
         local tmp="$HOME/.config/omarchy/shell.json.tmp"
         mkdir -p "$HOME/.config/omarchy"
         if jq '
-          walk(
-            if type == "object" and has("id") and ((.id // "") | test("undercover|mac-|win11-")) then empty
-            elif type == "array" then map(select(type == "string" and (. | test("undercover|mac-|win11-")) | not))
-            else . end
-          )
-          | .bar.transparent = false
-          | .bar.position = "top"
-          | if (.bar.centerAnchor // "") == "" then .bar.centerAnchor = "omarchy.clock" else . end
+          (any((.. | objects | .id? | strings), (.. | arrays | .[] | strings); test("^(mac-|win11-)"))) as $tainted
+          | walk(
+              if type == "object" and has("id") and ((.id // "") | test("^(mac-|win11-)")) then empty
+              elif type == "array" then map(select(type == "string" and (. | test("^(mac-|win11-)")) | not))
+              else . end
+            )
+          | if $tainted then
+              .bar.transparent = false
+              | .bar.position = "top"
+              | if (.bar.centerAnchor // "") == "" then .bar.centerAnchor = "omarchy.clock" else . end
+            else
+              .
+            end
         ' "$src" > "$tmp" 2>/dev/null; then
             # Verify that left layout is valid and not empty
             if [[ -s "$tmp" ]] && jq -e '.bar.layout.left and (.bar.layout.left | length > 0)' "$tmp" >/dev/null 2>&1; then
@@ -429,16 +460,24 @@ restore_shell_from_baseline() {
         return 1
     }
 
-    # 1. Try baseline backup shell.json
-    if [[ -n "$baseline" && -f "$baseline/omarchy/shell.json" ]]; then
+    # 1. Try most recent Omarchy snapshot taken when switching away from Omarchy
+    if [[ "${UNDERCOVER_FORCE_BASELINE:-0}" != "1" && -n "${STATE_DIR:-}" && -f "$STATE_DIR/previous_shell.json" ]]; then
+        if sanitize_and_apply_shell_json "$STATE_DIR/previous_shell.json"; then
+            msg "Restored previous Omarchy Quickshell layout snapshot."
+            restored=true
+        fi
+    fi
+
+    # 2. Try baseline backup shell.json
+    if [[ "$restored" == "false" && -n "$baseline" && -f "$baseline/omarchy/shell.json" ]]; then
         if sanitize_and_apply_shell_json "$baseline/omarchy/shell.json"; then
             msg "Restored original Omarchy Quickshell layout from baseline."
             restored=true
         fi
     fi
 
-    # 2. Try newest backup with a valid shell.json
-    if [[ "$restored" == "false" && -d "$BACKUP_DIR" ]]; then
+    # 3. Try newest backup with a valid shell.json
+    if [[ "$restored" == "false" && -n "${BACKUP_DIR:-}" && -d "$BACKUP_DIR" ]]; then
         for bkp in $(ls -1td "$BACKUP_DIR"/* 2>/dev/null); do
             if [[ -f "$bkp/omarchy/shell.json" ]]; then
                 if sanitize_and_apply_shell_json "$bkp/omarchy/shell.json"; then
@@ -450,7 +489,7 @@ restore_shell_from_baseline() {
         done
     fi
 
-    # 3. Try current theme shell.json
+    # 4. Try current theme shell.json
     if [[ "$restored" == "false" && -f "$HOME/.config/omarchy/current/theme/shell.json" ]]; then
         if sanitize_and_apply_shell_json "$HOME/.config/omarchy/current/theme/shell.json"; then
             msg "Restored original Omarchy Quickshell layout from active theme."
@@ -458,7 +497,7 @@ restore_shell_from_baseline() {
         fi
     fi
 
-    # 4. Fall back to system default shell.json
+    # 5. Fall back to system default shell.json
     if [[ "$restored" == "false" ]]; then
         local def_src="/usr/share/omarchy/config/omarchy/shell.json"
         [[ ! -f "$def_src" ]] && def_src=$(project_file "shell/shell-default.json")
@@ -472,7 +511,7 @@ restore_shell_from_baseline() {
         fi
     fi
 
-    # Ensure Undercover bar widget is restored at the user's configured placement in Omarchy mode
+    # Ensure Undercover remains enabled and its bar widget is present (preserving its exact saved slot)
     local bar_pos
     bar_pos=$(read_setting "BAR_POSITION" "right")
     local section_key="right"
@@ -487,10 +526,13 @@ restore_shell_from_baseline() {
         local tmp="$HOME/.config/omarchy/shell.json.tmp"
         if jq --arg sec "$section_key" '
             .plugins = ((.plugins // []) + ["omarchy-undercover"] | unique)
-            | .bar.layout.left = ((.bar.layout.left // []) | map(select((.id // "") != "omarchy-undercover")))
-            | .bar.layout.center = ((.bar.layout.center // []) | map(select((.id // "") != "omarchy-undercover")))
-            | .bar.layout.right = ((.bar.layout.right // []) | map(select((.id // "") != "omarchy-undercover")))
-            | .bar.layout[$sec] = ((.bar.layout[$sec] // []) + [{"id": "omarchy-undercover"}])
+            | if (.disabledPlugins // null) != null then
+                .disabledPlugins = ((.disabledPlugins // []) - ["omarchy-undercover"])
+                | if (.disabledPlugins | length) == 0 then del(.disabledPlugins) else . end
+              else . end
+            | if ([(.bar.layout // {})[] | arrays | .[] | objects | select((.id // "") == "omarchy-undercover")] | length) == 0 then
+                .bar.layout[$sec] = ((.bar.layout[$sec] // []) + [{"id": "omarchy-undercover"}])
+              else . end
         ' "$shell_json" > "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
             mv "$tmp" "$shell_json"
         else
@@ -581,12 +623,12 @@ backup_original_configs() {
         # If shell.json is currently in camouflage mode (contains mac- or win11- widgets),
         # sanitize camouflage widgets with jq so the user's real third-party plugins
         # and custom layout are preserved.
-        if grep -qEi "mac-|win11-" "$HOME/.config/omarchy/shell.json"; then
+        if grep -qE '"(mac|win11)-' "$HOME/.config/omarchy/shell.json"; then
             if command_exists jq; then
                 jq '
                   walk(
-                    if type == "object" and has("id") and ((.id // "") | test("mac-|win11-")) then empty
-                    elif type == "array" then map(select(type == "string" and (. | test("mac-|win11-")) | not))
+                    if type == "object" and has("id") and ((.id // "") | test("^(mac-|win11-)")) then empty
+                    elif type == "array" then map(select(type == "string" and (. | test("^(mac-|win11-)")) | not))
                     else . end
                   )
                   | .bar.transparent = false
@@ -1230,9 +1272,6 @@ restore_desktop_state() {
     # Restore official stock lock screen and idle daemon
     restore_stock_lock_and_idle
 
-    # Restore official stock floating dock
-    restore_stock_omarchy_dock
-
     # Clear bar-off toggle to ensure default bar is visible
     rm -f "$HOME/.local/state/omarchy/toggles/bar-off" 2>/dev/null || true
 
@@ -1418,7 +1457,6 @@ switch_to_omarchy() {
     pkill -f "quickshell.*mac-dock" 2>/dev/null || true
     pkill -f "omarchy-undercover-tracker" 2>/dev/null || true
     restore_desktop_state "$baseline"
-    restore_stock_omarchy_dock
     msg "Restored original Omarchy desktop!"
 }
 
@@ -1446,7 +1484,7 @@ restore_baseline() {
         fi
     fi
 
-    restore_desktop_state "$baseline"
+    UNDERCOVER_FORCE_BASELINE=1 restore_desktop_state "$baseline"
 
     clear_state
     msg "Baseline restored successfully."

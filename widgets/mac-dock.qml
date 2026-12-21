@@ -206,16 +206,23 @@ Panel {
     }
   }
 
+  property bool primaryStateFailed: false
+  property bool primarySettingsFailed: false
+
   FileView {
     id: stateWatcher
     path: dockWindow.userStateDir + "/state"
     watchChanges: true
     printErrors: false
-    onLoaded: dockWindow.updateState(text())
-    onFileChanged: {
-      reload()
+    onLoaded: {
+      dockWindow.primaryStateFailed = false
       dockWindow.updateState(text())
     }
+    onLoadFailed: {
+      dockWindow.primaryStateFailed = true
+      if (fallbackStateWatcher.text()) dockWindow.updateState(fallbackStateWatcher.text())
+    }
+    onFileChanged: reload()
   }
 
   FileView {
@@ -224,12 +231,9 @@ Panel {
     watchChanges: true
     printErrors: false
     onLoaded: {
-      if (!stateWatcher.exists) dockWindow.updateState(text())
+      if (dockWindow.primaryStateFailed) dockWindow.updateState(text())
     }
-    onFileChanged: {
-      reload()
-      if (!stateWatcher.exists) dockWindow.updateState(text())
-    }
+    onFileChanged: reload()
   }
 
   FileView {
@@ -237,11 +241,15 @@ Panel {
     path: dockWindow.userConfigDir + "/settings.conf"
     watchChanges: true
     printErrors: false
-    onLoaded: dockWindow.updateSettings(text())
-    onFileChanged: {
-      reload()
+    onLoaded: {
+      dockWindow.primarySettingsFailed = false
       dockWindow.updateSettings(text())
     }
+    onLoadFailed: {
+      dockWindow.primarySettingsFailed = true
+      if (fallbackSettingsWatcher.text()) dockWindow.updateSettings(fallbackSettingsWatcher.text())
+    }
+    onFileChanged: reload()
   }
 
   FileView {
@@ -250,12 +258,9 @@ Panel {
     watchChanges: true
     printErrors: false
     onLoaded: {
-      if (!settingsWatcher.exists) dockWindow.updateSettings(text())
+      if (dockWindow.primarySettingsFailed) dockWindow.updateSettings(text())
     }
-    onFileChanged: {
-      reload()
-      if (!settingsWatcher.exists) dockWindow.updateSettings(text())
-    }
+    onFileChanged: reload()
   }
 
   FileView {

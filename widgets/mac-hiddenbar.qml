@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -84,7 +85,7 @@ BarWidget {
       text: root.isCollapsed ? "󰅂" : "󰅁"
       font.pixelSize: 13
       font.weight: Font.DemiBold
-      color: button.active ? Color.accent : (root.bar ? root.bar.foreground : "#ffffff")
+      color: button.active ? Commons.Color.accent : (root.bar ? root.bar.foreground : "#ffffff")
       opacity: button.containsMouse ? 1.0 : 0.82
 
       Behavior on opacity {

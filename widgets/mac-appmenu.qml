@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -222,7 +223,7 @@ BarWidget {
 
     Rectangle {
       anchors.fill: parent
-      color: Color.background
+      color: Commons.Color.background
       radius: 10
       border.color: Qt.rgba(1, 1, 1, 0.16)
       border.width: 1
@@ -319,7 +320,7 @@ BarWidget {
               visible: !modelData.isSeparator
               anchors.fill: parent
               radius: 5
-              color: itemRowMouse.containsMouse ? Color.accent : "transparent"
+              color: itemRowMouse.containsMouse ? Commons.Color.accent : "transparent"
 
               RowLayout {
                 anchors.fill: parent
@@ -331,7 +332,7 @@ BarWidget {
                   text: modelData.text || ""
                   font.family: "SF Pro Text, -apple-system, sans-serif"
                   font.pixelSize: 12
-                  color: itemRowMouse.containsMouse ? "#ffffff" : Color.foreground
+                  color: itemRowMouse.containsMouse ? "#ffffff" : Commons.Color.foreground
                   Layout.fillWidth: true
                   elide: Text.ElideRight
                 }
@@ -340,7 +341,7 @@ BarWidget {
                   text: modelData.shortcut || ""
                   font.family: "SF Pro Text, -apple-system, sans-serif"
                   font.pixelSize: 11
-                  color: itemRowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.5)
+                  color: itemRowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.5)
                 }
               }
 

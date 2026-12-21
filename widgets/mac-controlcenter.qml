@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -38,7 +39,7 @@ BarWidget {
       width: 16
       height: 14
 
-      readonly property color iconColor: button.active ? Color.accent : (root.bar ? root.bar.foreground : "#ffffff")
+      readonly property color iconColor: button.active ? Commons.Color.accent : (root.bar ? root.bar.foreground : "#ffffff")
 
       // Top Capsule (Knob on right)
       Rectangle {

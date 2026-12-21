@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -40,7 +41,7 @@ BarWidget {
       width: 16
       height: 16
 
-      readonly property color iconColor: button.active ? Color.accent : (root.bar ? root.bar.foreground : "#ffffff")
+      readonly property color iconColor: button.active ? Commons.Color.accent : (root.bar ? root.bar.foreground : "#ffffff")
 
       Shape {
         anchors.fill: parent

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Panel {
@@ -23,6 +24,8 @@ Panel {
     return homeDir + "/.config/omarchy/plugins/omarchy-undercover";
   }
   readonly property string currentMode: widget ? widget.currentMode : "mac"
+  readonly property string macFlavor: (widget && widget.macFlavor) ? widget.macFlavor : "tahoe"
+  readonly property string macFlavorLabel: macFlavor === "sequoia" ? "macOS Sequoia" : "macOS Tahoe"
   readonly property string activeState: widget ? widget.activeState : "mac-dark"
   readonly property bool isAutohide: widget ? widget.isAutohide : false
   readonly property bool isTransparent: widget ? widget.isTransparent : true
@@ -79,8 +82,8 @@ Panel {
               width: Style.space(44)
               height: Style.space(44)
               radius: 12
-              color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.18)
-              border.color: Color.accent
+              color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.18)
+              border.color: Commons.Color.accent
               border.width: 1
 
               Text {
@@ -88,7 +91,7 @@ Panel {
                 text: root.currentMode === "mac" ? "" : (root.currentMode === "win11" ? "󰍲" : "󰈈")
                 font.family: root.currentMode === "mac" ? "SF Pro Text, -apple-system" : Style.font.family
                 font.pixelSize: Style.font.title
-                color: Color.accent
+                color: Commons.Color.accent
               }
             }
 
@@ -101,15 +104,15 @@ Panel {
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
                 font.bold: true
-                color: Color.foreground
+                color: Commons.Color.foreground
               }
 
               Text {
                 Layout.fillWidth: true
-                text: "Active: " + (root.currentMode === "mac" ? "macOS Sequoia (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : (root.currentMode === "win11" ? "Windows 11 Fluent (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : "Default Omarchy (Pre-Flight)"))
+                text: "Active: " + (root.currentMode === "mac" ? root.macFlavorLabel + " (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : (root.currentMode === "win11" ? "Windows 11 Fluent (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : "Default Omarchy (Pre-Flight)"))
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
-                color: Color.muted
+                color: Commons.Color.muted
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
               }
@@ -131,8 +134,8 @@ Panel {
             Layout.fillWidth: true
             implicitHeight: preflightRow.implicitHeight + Style.space(16)
             radius: 10
-            color: root.currentMode === "omarchy" ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.12) : Qt.rgba(1, 1, 1, 0.04)
-            border.color: root.currentMode === "omarchy" ? Color.accent : Qt.rgba(1, 1, 1, 0.08)
+            color: root.currentMode === "omarchy" ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.12) : Qt.rgba(1, 1, 1, 0.04)
+            border.color: root.currentMode === "omarchy" ? Commons.Color.accent : Qt.rgba(1, 1, 1, 0.08)
             border.width: 1
 
             RowLayout {
@@ -156,7 +159,7 @@ Panel {
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption + 1
                   font.bold: true
-                  color: Color.foreground
+                  color: Commons.Color.foreground
                   elide: Text.ElideRight
                 }
 
@@ -165,7 +168,7 @@ Panel {
                   text: root.currentMode === "omarchy" ? "Configure your look beforehand. Press shortcut anytime to switch." : "Press shortcut anytime to restore original Omarchy desktop."
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption
-                  color: Color.muted
+                  color: Commons.Color.muted
                   wrapMode: Text.WordWrap
                 }
               }
@@ -193,7 +196,7 @@ Panel {
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
-            color: Color.muted
+            color: Commons.Color.muted
           }
 
           // macOS Card
@@ -201,8 +204,8 @@ Panel {
             Layout.fillWidth: true
             implicitHeight: Math.max(Style.space(72), macCardRow.implicitHeight + Style.space(20))
             radius: 10
-            color: root.currentMode === "mac" ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.14) : Qt.rgba(1, 1, 1, 0.04)
-            border.color: root.currentMode === "mac" ? Color.accent : Qt.rgba(1, 1, 1, 0.08)
+            color: root.currentMode === "mac" ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.14) : Qt.rgba(1, 1, 1, 0.04)
+            border.color: root.currentMode === "mac" ? Commons.Color.accent : Qt.rgba(1, 1, 1, 0.08)
             border.width: 1
 
             RowLayout {
@@ -225,11 +228,11 @@ Panel {
                   spacing: 6
                   Text {
                     Layout.fillWidth: true
-                    text: "Apple macOS Sequoia"
+                    text: "Apple macOS Tahoe"
                     font.family: "SF Pro Text, -apple-system, sans-serif"
                     font.pixelSize: Style.font.caption + 1
                     font.bold: true
-                    color: Color.foreground
+                    color: Commons.Color.foreground
                     elide: Text.ElideRight
                   }
                   Rectangle {
@@ -237,7 +240,7 @@ Panel {
                     implicitWidth: 48
                     implicitHeight: 16
                     radius: 8
-                    color: Color.accent
+                    color: Commons.Color.accent
                     Text {
                       anchors.centerIn: parent
                       text: "ACTIVE"
@@ -250,10 +253,10 @@ Panel {
 
                 Text {
                   Layout.fillWidth: true
-                  text: "Frosted Menu Bar • Dynamic Dock • SF Fonts"
+                  text: "Frosted Menu Bar • Dynamic Dock • Stage Manager"
                   font.family: "SF Pro Text, -apple-system, sans-serif"
                   font.pixelSize: Style.font.caption
-                  color: Color.muted
+                  color: Commons.Color.muted
                   wrapMode: Text.WordWrap
                   elide: Text.ElideRight
                 }
@@ -280,8 +283,8 @@ Panel {
             Layout.fillWidth: true
             implicitHeight: Math.max(Style.space(72), winCardRow.implicitHeight + Style.space(20))
             radius: 10
-            color: root.currentMode === "win11" ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.14) : Qt.rgba(1, 1, 1, 0.04)
-            border.color: root.currentMode === "win11" ? Color.accent : Qt.rgba(1, 1, 1, 0.08)
+            color: root.currentMode === "win11" ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.14) : Qt.rgba(1, 1, 1, 0.04)
+            border.color: root.currentMode === "win11" ? Commons.Color.accent : Qt.rgba(1, 1, 1, 0.08)
             border.width: 1
 
             RowLayout {
@@ -308,7 +311,7 @@ Panel {
                     font.family: "Segoe UI, sans-serif"
                     font.pixelSize: Style.font.caption + 1
                     font.bold: true
-                    color: Color.foreground
+                    color: Commons.Color.foreground
                     elide: Text.ElideRight
                   }
                   Rectangle {
@@ -316,7 +319,7 @@ Panel {
                     implicitWidth: 48
                     implicitHeight: 16
                     radius: 8
-                    color: Color.accent
+                    color: Commons.Color.accent
                     Text {
                       anchors.centerIn: parent
                       text: "ACTIVE"
@@ -332,7 +335,7 @@ Panel {
                   text: "Centered Mica Taskbar • Start Menu • Segoe UI"
                   font.family: "Segoe UI, sans-serif"
                   font.pixelSize: Style.font.caption
-                  color: Color.muted
+                  color: Commons.Color.muted
                   wrapMode: Text.WordWrap
                   elide: Text.ElideRight
                 }
@@ -359,8 +362,8 @@ Panel {
             Layout.fillWidth: true
             implicitHeight: Math.max(Style.space(52), omaCardRow.implicitHeight + Style.space(20))
             radius: 10
-            color: root.currentMode === "omarchy" ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.14) : Qt.rgba(1, 1, 1, 0.04)
-            border.color: root.currentMode === "omarchy" ? Color.accent : Qt.rgba(1, 1, 1, 0.08)
+            color: root.currentMode === "omarchy" ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.14) : Qt.rgba(1, 1, 1, 0.04)
+            border.color: root.currentMode === "omarchy" ? Commons.Color.accent : Qt.rgba(1, 1, 1, 0.08)
             border.width: 1
 
             RowLayout {
@@ -379,7 +382,7 @@ Panel {
                 text: "Default Clean Omarchy Desktop"
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption + 1
-                color: Color.foreground
+                color: Commons.Color.foreground
                 elide: Text.ElideRight
                 wrapMode: Text.WordWrap
               }
@@ -404,7 +407,7 @@ Panel {
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
-            color: Color.muted
+            color: Commons.Color.muted
           }
 
           GridLayout {
@@ -463,7 +466,7 @@ Panel {
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
-            color: Color.muted
+            color: Commons.Color.muted
           }
 
           GridLayout {
@@ -510,13 +513,19 @@ Panel {
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
-            color: Color.muted
+            color: Commons.Color.muted
           }
 
           RowLayout {
             Layout.fillWidth: true
             spacing: Style.space(8)
 
+            Button {
+              Layout.fillWidth: true
+              bordered: true
+              text: "Tahoe"
+              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'macOS-Tahoe-Dark.jpg'")
+            }
             Button {
               Layout.fillWidth: true
               bordered: true
@@ -528,12 +537,6 @@ Panel {
               bordered: true
               text: "Sonoma"
               onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'Sonoma-dark.jpg'")
-            }
-            Button {
-              Layout.fillWidth: true
-              bordered: true
-              text: "Ventura"
-              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'Ventura-dark.jpg'")
             }
             Button {
               Layout.fillWidth: true

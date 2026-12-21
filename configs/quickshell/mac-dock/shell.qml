@@ -202,6 +202,9 @@ ShellRoot {
       }
     }
 
+    property bool primaryStateFailed: false
+    property bool primarySettingsFailed: false
+
     function applyState(rawText) {
       var s = (rawText || "").trim()
       dockWindow.isLight = (s.indexOf("light") !== -1)
@@ -214,11 +217,15 @@ ShellRoot {
       path: dockWindow.stateDir + "/state"
       watchChanges: true
       printErrors: false
-      onLoaded: dockWindow.applyState(text())
-      onFileChanged: {
-        reload()
+      onLoaded: {
+        dockWindow.primaryStateFailed = false
         dockWindow.applyState(text())
       }
+      onLoadFailed: {
+        dockWindow.primaryStateFailed = true
+        if (fallbackStateWatcher.text()) dockWindow.applyState(fallbackStateWatcher.text())
+      }
+      onFileChanged: reload()
     }
 
     FileView {
@@ -227,12 +234,9 @@ ShellRoot {
       watchChanges: true
       printErrors: false
       onLoaded: {
-        if (!stateWatcher.exists) dockWindow.applyState(text())
+        if (dockWindow.primaryStateFailed) dockWindow.applyState(text())
       }
-      onFileChanged: {
-        reload()
-        if (!stateWatcher.exists) dockWindow.applyState(text())
-      }
+      onFileChanged: reload()
     }
 
     function applySettings(rawText) {
@@ -257,11 +261,15 @@ ShellRoot {
       path: dockWindow.configDir + "/settings.conf"
       watchChanges: true
       printErrors: false
-      onLoaded: dockWindow.applySettings(text())
-      onFileChanged: {
-        reload()
+      onLoaded: {
+        dockWindow.primarySettingsFailed = false
         dockWindow.applySettings(text())
       }
+      onLoadFailed: {
+        dockWindow.primarySettingsFailed = true
+        if (fallbackSettingsWatcher.text()) dockWindow.applySettings(fallbackSettingsWatcher.text())
+      }
+      onFileChanged: reload()
     }
 
     FileView {
@@ -270,12 +278,9 @@ ShellRoot {
       watchChanges: true
       printErrors: false
       onLoaded: {
-        if (!settingsWatcher.exists) dockWindow.applySettings(text())
+        if (dockWindow.primarySettingsFailed) dockWindow.applySettings(text())
       }
-      onFileChanged: {
-        reload()
-        if (!settingsWatcher.exists) dockWindow.applySettings(text())
-      }
+      onFileChanged: reload()
     }
 
     FileView {

@@ -168,6 +168,238 @@ fi
 
 echo "✔ Widget.qml defaults to omarchy mode and is visible when state file is absent."
 
+echo "=== 6. Testing post-install shell.json changes via save_previous_desktop_state() ==="
+# Simulate user installing ssupt/omarchy-audio-control, disabling omarchy.audio,
+# placing omarchy-undercover at center index 0, and customizing bar.transparent / bar.position
+cat << 'EOF' > "$HOME/.config/omarchy/shell.json"
+{
+  "version": 1,
+  "bar": {
+    "position": "bottom",
+    "transparent": true,
+    "centerAnchor": "omarchy.clock",
+    "layout": {
+      "left": [
+        { "id": "omarchy.menu" },
+        { "id": "omarchy.workspaces" }
+      ],
+      "center": [
+        { "id": "omarchy-undercover" },
+        { "id": "omarchy.clock" }
+      ],
+      "right": [
+        { "id": "omarchy.tray" },
+        { "id": "ssupt.omarchy-audio-control" }
+      ]
+    }
+  },
+  "plugins": [
+    "omarchy-undercover",
+    "ssupt.omarchy-audio-control"
+  ],
+  "disabledPlugins": [
+    "omarchy.audio"
+  ]
+}
+EOF
+echo "omarchy" > "$STATE_DIR/state"
+
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^save_previous_desktop_state()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  save_previous_desktop_state
+"
+
+if [[ ! -f "$STATE_DIR/previous_shell.json" ]]; then
+  echo "FAIL: save_previous_desktop_state() did not snapshot previous_shell.json!" >&2
+  exit 1
+fi
+
+# Simulate macOS camouflage overwriting shell.json AND entering mac-dark state
+echo "mac-dark" > "$STATE_DIR/state"
+cat << 'EOF' > "$HOME/.config/omarchy/shell.json"
+{
+  "version": 1,
+  "bar": {
+    "position": "top",
+    "transparent": true,
+    "centerAnchor": "",
+    "layout": {
+      "left": [ { "id": "mac-apple" }, { "id": "mac-appmenu" } ],
+      "center": [ { "id": "omarchy.media" } ],
+      "right": [ { "id": "mac-battery" }, { "id": "mac-clock" } ]
+    }
+  },
+  "plugins": [ "omarchy-undercover" ],
+  "disabledPlugins": [ "omarchy.dock" ]
+}
+EOF
+
+# Switching mac -> win11 while in camouflage must NOT overwrite previous_shell.json
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^save_previous_desktop_state()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  save_previous_desktop_state
+"
+
+if grep -q "mac-apple" "$STATE_DIR/previous_shell.json"; then
+  echo "FAIL: save_previous_desktop_state() overwrote previous_shell.json with camouflage config!" >&2
+  exit 1
+fi
+
+# Restore back to Omarchy (stale baseline still exists, previous_shell.json must win)
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^restore_shell_from_baseline()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  restore_shell_from_baseline '$BASELINE_PATH'
+"
+
+if ! jq -e '.plugins | index("ssupt.omarchy-audio-control")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: Post-install plugin ssupt.omarchy-audio-control was lost on restore!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if ! jq -e '.disabledPlugins | index("omarchy.audio")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: disabledPlugins entry for omarchy.audio was lost on restore!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if [[ "$(jq -r '.bar.layout.center[0].id' "$RESTORED_JSON")" != "omarchy-undercover" ]]; then
+  echo "FAIL: omarchy-undercover exact bar slot (center[0]) was not preserved!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if [[ "$(jq -r '.bar.position' "$RESTORED_JSON")" != "bottom" || "$(jq -r '.bar.transparent' "$RESTORED_JSON")" != "true" ]]; then
+  echo "FAIL: User's Omarchy bar.position/bar.transparent were overwritten on clean snapshot restore!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if jq -e '.disabledPlugins // [] | index("omarchy-undercover")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: omarchy-undercover ended up in disabledPlugins after restore!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+echo "✔ Post-install plugin changes, bar settings, and exact omarchy-undercover position preserved."
+
+echo "=== 7. Testing tainted mac- shell.json sanitization keeps omarchy-undercover ==="
+cat << 'EOF' > "$HOME/.config/omarchy/shell.json.tainted"
+{
+  "version": 1,
+  "bar": {
+    "position": "top",
+    "transparent": true,
+    "centerAnchor": "",
+    "layout": {
+      "left": [ { "id": "omarchy.menu" }, { "id": "mac-apple" } ],
+      "center": [ { "id": "omarchy-undercover" }, { "id": "omarchy.clock" } ],
+      "right": [ { "id": "mac-battery" }, { "id": "omarchy.tray" } ]
+    }
+  },
+  "plugins": [ "omarchy-undercover", "mac-helper" ],
+  "disabledPlugins": [ "omarchy-undercover" ]
+}
+EOF
+cp -f "$HOME/.config/omarchy/shell.json.tainted" "$STATE_DIR/previous_shell.json"
+
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^restore_shell_from_baseline()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  restore_shell_from_baseline ''
+"
+
+if grep -qE "mac-apple|mac-battery|mac-helper" "$RESTORED_JSON"; then
+  echo "FAIL: mac-* entries survived sanitization!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if ! jq -e '.plugins | index("omarchy-undercover")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: sanitize stripped omarchy-undercover from plugins!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if jq -e '.disabledPlugins // [] | index("omarchy-undercover")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: omarchy-undercover remained in disabledPlugins!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if [[ "$(jq -r '.bar.layout.center[0].id' "$RESTORED_JSON")" != "omarchy-undercover" ]]; then
+  echo "FAIL: sanitize stripped or moved omarchy-undercover widget!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if [[ "$(jq -r '.bar.transparent' "$RESTORED_JSON")" != "false" ]]; then
+  echo "FAIL: tainted mac- shell.json did not reset bar.transparent to false!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+echo "✔ Tainted sanitization strips only mac-/win11- entries and keeps omarchy-undercover enabled in place."
+
+echo "=== 8. Testing mac-dock FileView does not use nonexistent .exists property ==="
+if grep -qE "(stateWatcher|settingsWatcher)\.exists" "$REPO_DIR/configs/quickshell/mac-dock/shell.qml" "$REPO_DIR/widgets/mac-dock.qml"; then
+  echo "FAIL: mac-dock still references nonexistent FileView.exists!" >&2
+  exit 1
+fi
+echo "✔ mac-dock uses explicit onLoadFailed fallback tracking."
+
+echo "=== 9. Testing UNDERCOVER_FORCE_BASELINE=1 restores install-time baseline ==="
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+  export UNDERCOVER_FORCE_BASELINE=1
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^restore_shell_from_baseline()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  restore_shell_from_baseline '$BASELINE_PATH'
+"
+if ! jq -e '.plugins | index("custom-pomodoro-timer")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: UNDERCOVER_FORCE_BASELINE=1 did not restore install-time baseline!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+echo "✔ UNDERCOVER_FORCE_BASELINE=1 correctly restores install-time baseline."
+
 echo "🎉 PASS: All custom plugin preservation and widget visibility checks passed successfully!"
 exit 0
 
