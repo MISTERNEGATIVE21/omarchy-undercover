@@ -3,6 +3,8 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: root
@@ -19,11 +21,11 @@ Item {
   property var flatWindows: []
   property string selectedAddress: ""
 
-  readonly property color background: Color.menu.background
-  readonly property color foreground: Color.menu.text
-  readonly property color borderColor: Color.menu.border
-  readonly property color selectedBackground: Color.menu.selectedBackground
-  readonly property color selectedText: Color.menu.selectedText
+  readonly property color background: Commons.Color.menu.background
+  readonly property color foreground: Commons.Color.menu.text
+  readonly property color borderColor: Commons.Color.menu.border
+  readonly property color selectedBackground: Commons.Color.menu.selectedBackground
+  readonly property color selectedText: Commons.Color.menu.selectedText
   readonly property var activeWindowBorderSpec: Border.hyprlandActiveSpec(borderColor, Style.space(2))
   readonly property string fontFamily: Style.font.menuFamily
   readonly property real screenWidth: targetScreen ? targetScreen.width : 1280

@@ -1,6 +1,6 @@
 # Maintainer: MISTERNEGATIVE21 <MISTERNEGATIVE21@gmail.com>
 pkgname=omarchy-undercover
-pkgver=8.5.2
+pkgver=8.5.3
 pkgrel=1
 pkgdesc="Windows 11 desktop transformation tool for Omarchy Hyprland"
 arch=('any')
@@ -22,15 +22,6 @@ package() {
     install -d "$pkgdir/usr/share/applications"
     install -d "$pkgdir/usr/share/icons/hicolor/scalable/apps"
     install -d "$pkgdir/usr/share/licenses/$pkgname"
-
-    # Install binaries
-    if [ -d "$srcdir/bin" ]; then
-        for bin_file in "$srcdir/bin/"*; do
-            if [ -f "$bin_file" ] && [ -x "$bin_file" ]; then
-                install -m 755 "$bin_file" "$pkgdir/usr/bin/$(basename "$bin_file")"
-            fi
-        done
-    fi
 
     # Install scripts
     for script_file in "$srcdir/scripts/"*; do
