@@ -170,7 +170,7 @@ ShellRoot {
       onActivated: activityWindow.closeManager()
     }
 
-    // Main Tahoe/Sequoia Window Frame
+    // Main macOS Window Frame
     Rectangle {
       id: mainFrame
       anchors.centerIn: parent

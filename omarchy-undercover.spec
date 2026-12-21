@@ -1,7 +1,7 @@
 Name:           omarchy-undercover
 Version:        8.5.2
 Release:        1%{?dist}
-Summary:        Camouflage & desktop transformation suite (macOS Sequoia & Windows 11 Fluent) for Omarchy Hyprland
+Summary:        Camouflage & desktop transformation suite (macOS & Windows 11 Fluent) for Omarchy Hyprland
 
 License:        GPL-3.0-or-later
 URL:            https://github.com/MISTERNEGATIVE21/omarchy-undercover

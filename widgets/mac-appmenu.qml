@@ -13,6 +13,17 @@ BarWidget {
   property string openMenu: "" // "", "app", "file", "edit", "view", "go", "window", "help"
   readonly property bool hasOpenMenu: openMenu !== ""
   property Item activeAnchorItem: null
+  property real popupAnchorX: 0
+
+  function openMenuFor(key, item) {
+    root.activeAnchorItem = item
+    if (item && item.QsWindow && item.QsWindow.window) {
+      root.popupAnchorX = item.mapToItem(item.QsWindow.window.contentItem, 0, 0).x
+    } else if (item) {
+      root.popupAnchorX = item.mapToItem(root, 0, 0).x
+    }
+    root.openMenu = key
+  }
 
   function close() {
     root.openMenu = ""
@@ -36,7 +47,7 @@ BarWidget {
 
     if (appId) {
       var aid = appId.toLowerCase()
-      if (aid.indexOf("flea") !== -1 || aid.indexOf("nautilus") !== -1 || aid.indexOf("thunar") !== -1 || aid.indexOf("dolphin") !== -1 || aid.indexOf("nemo") !== -1 || aid.indexOf("pcmanfm") !== -1) return "Finder"
+      if (aid.indexOf("folio") !== -1 || aid.indexOf("nautilus") !== -1 || aid.indexOf("thunar") !== -1 || aid.indexOf("dolphin") !== -1 || aid.indexOf("nemo") !== -1 || aid.indexOf("pcmanfm") !== -1) return "Finder"
       if (aid.indexOf("alacritty") !== -1 || aid.indexOf("kitty") !== -1 || aid.indexOf("terminal") !== -1 || aid.indexOf("foot") !== -1) return "Terminal"
       if (aid.indexOf("code") !== -1 || aid.indexOf("vscodium") !== -1) return "Visual Studio Code"
       if (aid.indexOf("antigravity") !== -1) return "Antigravity IDE"
@@ -80,8 +91,7 @@ BarWidget {
       if (root.openMenu === itemBtn.menuKey) {
         root.openMenu = ""
       } else {
-        root.activeAnchorItem = itemBtn
-        root.openMenu = itemBtn.menuKey
+        root.openMenuFor(itemBtn.menuKey, itemBtn)
       }
     }
 
@@ -118,8 +128,7 @@ BarWidget {
         cursorShape: Qt.PointingHandCursor
         onEntered: {
           if (root.hasOpenMenu && root.openMenu !== itemBtn.menuKey) {
-            root.activeAnchorItem = itemBtn
-            root.openMenu = itemBtn.menuKey
+            root.openMenuFor(itemBtn.menuKey, itemBtn)
           }
         }
         onClicked: itemBtn.triggerPress(Qt.LeftButton)
@@ -145,8 +154,7 @@ BarWidget {
         if (root.openMenu === "app") {
           root.openMenu = ""
         } else {
-          root.activeAnchorItem = appTitleBtn
-          root.openMenu = "app"
+          root.openMenuFor("app", appTitleBtn)
         }
       }
 
@@ -183,8 +191,7 @@ BarWidget {
           cursorShape: Qt.PointingHandCursor
           onEntered: {
             if (root.hasOpenMenu && root.openMenu !== "app") {
-              root.activeAnchorItem = appTitleBtn
-              root.openMenu = "app"
+              root.openMenuFor("app", appTitleBtn)
             }
           }
           onClicked: appTitleBtn.triggerPress(Qt.LeftButton)
@@ -211,27 +218,70 @@ BarWidget {
     }
   }
 
-  // Authentic macOS Popover Dropdown Panel
-  KeyboardPanel {
+  // Authentic macOS Popover Dropdown anchored directly beneath the active menu label
+  PanelWindow {
     id: dropdownPanel
-    anchorItem: root.activeAnchorItem || menuRow
-    owner: root
-    bar: root.bar
-    open: root.hasOpenMenu
-    contentWidth: 230
-    contentHeight: menuItemsCol.implicitHeight + 16
+    visible: root.hasOpenMenu
+    color: "transparent"
+    screen: root.QsWindow && root.QsWindow.window ? root.QsWindow.window.screen : Quickshell.screens[0]
+
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "mac-appmenu-dropdown"
+    WlrLayershell.keyboardFocus: root.hasOpenMenu ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+
+    readonly property int barThickness: root.bar && root.bar.barSize > 0 ? root.bar.barSize : 28
+    readonly property int cardWidth: 230
+    readonly property int screenW: dropdownPanel.screen ? dropdownPanel.screen.width : 1920
+    readonly property int clampedX: Math.round(Math.max(Style.gapsOut, Math.min(root.popupAnchorX, screenW - cardWidth - Style.gapsOut)))
+    readonly property int cardY: barThickness + Style.space(4)
+
+    mask: Region {
+      item: dismissArea
+    }
+
+    // Outside-click dismissal layer covering everything below the top menu bar
+    MouseArea {
+      id: dismissArea
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.top: parent.top
+      anchors.topMargin: dropdownPanel.barThickness
+      onClicked: root.openMenu = ""
+    }
 
     Rectangle {
-      anchors.fill: parent
+      id: dropdownCard
+      x: dropdownPanel.clampedX
+      y: dropdownPanel.cardY
+      width: dropdownPanel.cardWidth
+      height: menuItemsCol.implicitHeight + 12
       color: Commons.Color.background
       radius: 10
       border.color: Qt.rgba(1, 1, 1, 0.16)
       border.width: 1
       clip: true
 
+      // Swallow clicks inside card so dismissArea does not close before item handles it
+      MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onClicked: {}
+      }
+
       ColumnLayout {
         id: menuItemsCol
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
         anchors.margins: 6
         spacing: 2
 

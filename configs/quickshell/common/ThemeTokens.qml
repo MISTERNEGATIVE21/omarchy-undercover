@@ -19,7 +19,7 @@ QtObject {
   readonly property bool isWindows: rawState.toLowerCase().indexOf("win11") !== -1 || rawState.toLowerCase().indexOf("windows") !== -1
   readonly property bool isMac: rawState.toLowerCase().indexOf("mac") !== -1 || rawState.toLowerCase().indexOf("apple") !== -1
 
-  // Color tokens tailored for macOS Sequoia and Windows 11 Fluent
+  // Color tokens tailored for macOS and Windows 11 Fluent
   readonly property color bgColor: isDark ? (isWindows ? "#202024" : "#1e1e24") : (isWindows ? "#f3f3f3" : "#f5f5f7")
   readonly property color surfaceColor: isDark 
     ? (isWindows ? Qt.rgba(0.12, 0.13, 0.17, 0.88) : Qt.rgba(0.14, 0.14, 0.18, 0.82))

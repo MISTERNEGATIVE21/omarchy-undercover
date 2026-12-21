@@ -11,8 +11,7 @@ A clear and concise description of what the bug is.
 
 ### Disguise Mode
 Which disguise mode was active when the bug occurred?
-- [ ] Apple macOS Tahoe (`mac-tahoe`)
-- [ ] Apple macOS Sequoia (`mac-sequoia`)
+- [ ] Apple macOS (`mac-dark` / `mac-light`)
 - [ ] Windows 11 Fluent (`win11`)
 - [ ] Baseline Omarchy / Undercover Switcher panel
 

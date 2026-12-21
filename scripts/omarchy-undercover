@@ -411,7 +411,7 @@ apply_shell_mac() {
             if command_exists jq; then
                 jq '.disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)' "$HOME/.config/omarchy/shell.json" > "$HOME/.config/omarchy/shell.json.tmp" 2>/dev/null && mv "$HOME/.config/omarchy/shell.json.tmp" "$HOME/.config/omarchy/shell.json" || true
             fi
-            msg "Apple macOS Sequoia Quickshell menu bar applied (Omarchy 4.0 top bar)."
+            msg "Apple macOS Quickshell menu bar applied (Omarchy 4.0 top bar)."
         fi
     fi
 
@@ -749,24 +749,54 @@ restore_gtk_from_baseline() {
     gsettings set org.gnome.desktop.wm.preferences button-layout ":close" 2>/dev/null || true
 }
 
-apply_flea_mac() {
-    if command_exists flea; then
-        flea --ui-state '{"view":"columns","density":"normal","keys":"mac","addressBar":"breadcrumb","display":{"textSize":{"mode":"system"}},"places":{"sidebarWidth":192,"showHome":true,"showNetwork":true,"showDevices":true,"showTrash":true,"driveSize":true,"trashCount":false,"rail":"shown"},"preview":{"column":true,"loadOn":"automatic","thumbnails":"media","thumbSize":"medium","ctrlZoom":true},"columns":["name","date","kind","size"],"foldersFirst":true,"hidden":false}' >/dev/null 2>&1 || true
-        msg "Configured Flea for Apple macOS Finder (Miller columns, crisp normal density, Mac keymap, preview column)."
+set_folio_view_mode() {
+    local mode="$1"
+    local cfg="$HOME/.config/folio/folio.conf"
+    mkdir -p "$(dirname "$cfg")"
+    if [[ -f "$cfg" ]] && grep -qE '^viewMode=' "$cfg"; then
+        sed -i -E "s|^viewMode=.*|viewMode=${mode}|" "$cfg"
+    elif [[ -f "$cfg" ]] && grep -qE '^\[General\]' "$cfg"; then
+        sed -i -E "/^\[General\]/a viewMode=${mode}" "$cfg"
+    else
+        printf '[General]\nviewMode=%s\n' "$mode" > "$cfg"
     fi
 }
 
-apply_flea_windows() {
-    if command_exists flea; then
-        flea --ui-state '{"view":"list","density":"normal","keys":"windows","addressBar":"path","display":{"textSize":{"mode":"system"}},"places":{"sidebarWidth":220,"showHome":true,"showNetwork":true,"showDevices":true,"showTrash":true,"driveSize":true,"trashCount":false,"rail":"shown"},"preview":{"column":false},"columns":["name","date","kind","size"],"foldersFirst":true,"hidden":false}' >/dev/null 2>&1 || true
-        msg "Configured Flea for Windows 11 File Explorer (Details list view, crisp normal density, Windows keymap, path bar)."
+apply_folio_mac() {
+    if command_exists folio; then
+        local cfg="$HOME/.config/folio/folio.conf"
+        if [[ ! -f "$STATE_DIR/previous_folio_view_mode" ]]; then
+            local cur_vm="columns"
+            [[ -f "$cfg" ]] && cur_vm=$(grep -E '^viewMode=' "$cfg" 2>/dev/null | tail -1 | cut -d= -f2- || echo "columns")
+            echo "${cur_vm:-columns}" > "$STATE_DIR/previous_folio_view_mode"
+        fi
+        set_folio_view_mode "columns"
+        msg "Configured Folio for Apple macOS Finder (Miller columns view)."
     fi
 }
 
-restore_flea_defaults() {
-    if command_exists flea; then
-        flea --ui-state '{"view":"columns","density":"normal","keys":"default","addressBar":"breadcrumb","preview":{"column":true}}' >/dev/null 2>&1 || true
-        msg "Restored Flea default UI configuration."
+apply_folio_windows() {
+    if command_exists folio; then
+        local cfg="$HOME/.config/folio/folio.conf"
+        if [[ ! -f "$STATE_DIR/previous_folio_view_mode" ]]; then
+            local cur_vm="columns"
+            [[ -f "$cfg" ]] && cur_vm=$(grep -E '^viewMode=' "$cfg" 2>/dev/null | tail -1 | cut -d= -f2- || echo "columns")
+            echo "${cur_vm:-columns}" > "$STATE_DIR/previous_folio_view_mode"
+        fi
+        set_folio_view_mode "list"
+        msg "Configured Folio for Windows 11 File Explorer (list view)."
+    fi
+}
+
+restore_folio_defaults() {
+    if command_exists folio && [[ -f "$STATE_DIR/previous_folio_view_mode" ]]; then
+        local prev_vm
+        prev_vm=$(cat "$STATE_DIR/previous_folio_view_mode" 2>/dev/null | tr -d '[:space:]')
+        if [[ -n "$prev_vm" ]]; then
+            set_folio_view_mode "$prev_vm"
+        fi
+        rm -f "$STATE_DIR/previous_folio_view_mode" 2>/dev/null || true
+        msg "Restored Folio default view mode (${prev_vm:-columns})."
     fi
 }
 
@@ -965,53 +995,35 @@ restore_stock_omarchy_dock() {
 switch_to_mac() {
     cleanup_runtime_dir
     local variant="dark"
-    local flavor="tahoe"
 
     for arg in "$@"; do
         case "$arg" in
             light|--light|-light) variant="light" ;;
             dark|--dark|-dark) variant="dark" ;;
-            sequoia|--sequoia|-sequoia) flavor="sequoia" ;;
-            tahoe|--tahoe|-tahoe) flavor="tahoe" ;;
         esac
     done
 
-    local flavor_title="macOS Tahoe"
-    local wall_img="macOS-Tahoe-Dark.jpg"
-    local gtk_theme="macOS-Tahoe-Dark"
+    local wall_img="macOS-Dark.jpg"
+    local gtk_theme="macOS-Dark"
     local gtk_icon="WhiteSur-dark"
     local color_scheme="prefer-dark"
 
-    if [[ "$flavor" == "sequoia" ]]; then
-        flavor_title="macOS Sequoia"
-        wall_img="macOS-Sequoia-Dark.jpg"
-        gtk_theme="macOS-Tahoe-Dark"
-        if [[ "$variant" == "light" ]]; then
-            wall_img="macOS-Sequoia-Light.jpg"
-            gtk_theme="macOS-Tahoe-Light"
-            gtk_icon="WhiteSur-light"
-            color_scheme="prefer-light"
-        fi
-    else
-        # Tahoe (Flagship Default)
-        if [[ "$variant" == "light" ]]; then
-            wall_img="macOS-Tahoe-Light.jpg"
-            gtk_theme="macOS-Tahoe-Light"
-            gtk_icon="WhiteSur-light"
-            color_scheme="prefer-light"
-        fi
+    if [[ "$variant" == "light" ]]; then
+        wall_img="macOS-Light.jpg"
+        gtk_theme="macOS-Light"
+        gtk_icon="WhiteSur-light"
+        color_scheme="prefer-light"
     fi
 
-    msg "Switching to Apple $flavor_title ($variant)..."
+    msg "Switching to Apple macOS ($variant)..."
     save_previous_desktop_state
     if [[ ! -f "$BASELINE_FILE" ]]; then
         backup_original_configs
     fi
     set_state "mac-$variant"
     write_setting "MODE" "mac"
-    write_setting "MAC_FLAVOR" "$flavor"
     write_setting "THEME_VARIANT" "$variant"
-    write_setting "LAST_UNDERCOVER_MODE" "mac-$flavor-$variant"
+    write_setting "LAST_UNDERCOVER_MODE" "mac-$variant"
     rm -f "$HOME/.local/state/omarchy/toggles/bar-off" 2>/dev/null || true
 
     # Toggle off official stock lock screen and idle daemon (so Undercover takes over)
@@ -1075,7 +1087,7 @@ Gtk/DecorationLayout "close,minimize,maximize:"
 EOF
     killall -HUP xsettingsd 2>/dev/null || true
 
-    apply_flea_mac
+    apply_folio_mac
     apply_fontconfig_macos
 
     # Deploy shell configuration (Quickshell or Waybar)
@@ -1124,7 +1136,7 @@ EOF
         fi
     fi
 
-    msg "Switched to Apple $flavor_title ($variant) — done!"
+    msg "Switched to Apple macOS ($variant) — done!"
 }
 
 switch_to_win11() {
@@ -1220,7 +1232,7 @@ Gtk/DecorationLayout ":minimize,maximize,close"
 EOF
     killall -HUP xsettingsd 2>/dev/null || true
 
-    apply_flea_windows
+    apply_folio_windows
     apply_fontconfig_windows
 
     # Deploy shell configuration (Quickshell or Waybar)
@@ -1430,10 +1442,10 @@ EOF
         omarchy theme bg set "$prev_bg" 2>/dev/null || true
     fi
 
-    # 6. Restore shell.json and flea defaults
+    # 6. Restore shell.json and Folio defaults
     restore_shell_from_baseline "$baseline"
     restore_stock_omarchy_dock
-    restore_flea_defaults
+    restore_folio_defaults
 
     # 7. Reload bar and hyprland
     omarchy_reload_bar
@@ -1516,7 +1528,7 @@ uninstall_undercover() {
     rm -rf "$HOME/.local/share/icons/mac-dock" 2>/dev/null || true
     rm -rf "$HOME/.config/omarchy-undercover" 2>/dev/null || true
 
-    # 5. Remove custom flea wrapper if created by undercover
+    # 5. Remove legacy custom flea wrapper if created by older undercover versions
     if [[ -f "$HOME/.local/bin/flea" ]]; then
         if grep -q "QSG_RHI_BACKEND" "$HOME/.local/bin/flea" 2>/dev/null; then
             rm -f "$HOME/.local/bin/flea" 2>/dev/null || true
@@ -1785,10 +1797,8 @@ show_help() {
     echo "Usage: omarchy-undercover [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  -mac, --mac, -tahoe, --tahoe            Switch to Apple macOS Tahoe (dark by default)"
-    echo "  -mac-light, --mac-light, --tahoe-light   Switch to Apple macOS Tahoe Light mode"
-    echo "  -mac-sequoia, --sequoia                 Switch to Apple macOS Sequoia (dark)"
-    echo "  -mac-sequoia-light, --sequoia-light     Switch to Apple macOS Sequoia Light mode"
+    echo "  -mac, --mac                              Switch to Apple macOS (dark by default)"
+    echo "  -mac-light, --mac-light                  Switch to Apple macOS Light mode"
     echo "  -w11, --w11, --win11, --enable          Switch to Windows 11 (dark by default)"
     echo "  -w11-light, --win11-light               Switch to Windows 11 Light mode"
     echo "  --bar-position [left|center|right]      Configure Undercover widget position in normal Omarchy mode"
@@ -1827,11 +1837,9 @@ toggle_mode() {
         *)
             # Currently in default Omarchy mode -> restore the chosen undercover preset
             local target
-            target=$(read_setting "LAST_UNDERCOVER_MODE" "mac-tahoe-dark")
+            target=$(read_setting "LAST_UNDERCOVER_MODE" "mac-dark")
             case "$target" in
                 mac*light) switch_to_mac "light" ;;
-                mac*sequoia*dark) switch_to_mac "dark" "sequoia" ;;
-                mac*sequoia*light) switch_to_mac "light" "sequoia" ;;
                 mac*|apple*|ios*) switch_to_mac "dark" ;;
                 win11-light|windows-light) switch_to_win11 "light" ;;
                 win11*|windows*) switch_to_win11 "dark" ;;
@@ -1866,25 +1874,15 @@ case "$1" in
             echo "Current backend preference: $(read_setting "SHELL_BACKEND" "auto") (Active: $(detect_shell_backend))"
         fi
         ;;
-    -mac|--mac|--macOS|-apple|--apple|-app|-ios|--ios|-tahoe|--tahoe|-mac-tahoe|--mac-tahoe)
+    -mac|--mac|--macOS|-apple|--apple|-app|-ios|--ios)
         if [[ "${2:-}" == "--light" || "${2:-}" == "light" ]]; then
-            switch_to_mac "light" "tahoe"
+            switch_to_mac "light"
         else
-            switch_to_mac "dark" "tahoe"
+            switch_to_mac "dark"
         fi
         ;;
-    -mac-light|--mac-light|-tahoe-light|--tahoe-light)
-        switch_to_mac "light" "tahoe"
-        ;;
-    -mac-sequoia|--mac-sequoia|-sequoia|--sequoia)
-        if [[ "${2:-}" == "--light" || "${2:-}" == "light" ]]; then
-            switch_to_mac "light" "sequoia"
-        else
-            switch_to_mac "dark" "sequoia"
-        fi
-        ;;
-    -mac-sequoia-light|--mac-sequoia-light|-sequoia-light|--sequoia-light)
-        switch_to_mac "light" "sequoia"
+    -mac-light|--mac-light)
+        switch_to_mac "light"
         ;;
     -w11|--w11|--win11|--enable)
         if [[ "${2:-}" == "--light" || "${2:-}" == "light" ]]; then

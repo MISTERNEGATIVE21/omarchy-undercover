@@ -28,7 +28,6 @@ BarWidget {
   }
   property string activeState: "omarchy"
   property string currentMode: "omarchy" // "mac", "win11", "omarchy"
-  property string macFlavor: "tahoe" // "tahoe", "sequoia"
   property bool isLight: false
   property bool isAutohide: false
   property bool isTransparent: true
@@ -66,9 +65,6 @@ BarWidget {
       } else if (line.indexOf("BIND_UNDERCOVER_TOGGLE=") === 0) {
         var sc = line.substring(23).trim()
         if (sc) root.toggleShortcut = sc
-      } else if (line.indexOf("MAC_FLAVOR=") === 0) {
-        var fl = line.substring(11).trim().toLowerCase()
-        if (fl === "sequoia" || fl === "tahoe") root.macFlavor = fl
       }
     }
   }

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=System Settings
 GenericName=Desktop Settings & Control Center
-Comment=Manage macOS Sequoia & Windows 11 desktop transformations, wallpapers, blur, and system preferences
+Comment=Manage macOS & Windows 11 desktop transformations, wallpapers, blur, and system preferences
 Exec=omarchy-undercover-settings
 Icon=omarchy-undercover-settings
 Terminal=false
@@ -11,8 +11,7 @@ Keywords=system;settings;control;panel;preferences;macos;windows;undercover;them
 Actions=MacMode;Win11Mode;Toggle;Baseline;
 
 [Desktop Action MacMode]
-Name=Switch to Apple macOS Sequoia
-Exec=omarchy-undercover -mac
+Name=Switch to Apple macOS Exec=omarchy-undercover -mac
 
 [Desktop Action Win11Mode]
 Name=Switch to Windows 11 Fluent

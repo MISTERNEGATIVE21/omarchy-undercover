@@ -3348,10 +3348,8 @@ ShellRoot {
                       property var themes: [
                         { id: "win11-dark", name: "Windows 11 (Dark)", sub: "Mica Dark & Centered Taskbar", icon: "start.svg", isWin: true, cmd: "omarchy-undercover -w11" },
                         { id: "win11-light", name: "Windows 11 (Light)", sub: "Fluent Light & Solar Taskbar", icon: "sun.svg", isWin: false, cmd: "omarchy-undercover -w11-light" },
-                        { id: "mac-dark", name: "macOS Tahoe (Dark)", sub: "Dark Alpine Bar & Frosted Dock", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac" },
-                        { id: "mac-light", name: "macOS Tahoe (Light)", sub: "Light Alpine Glass Bar & Solar Dock", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-light" },
-                        { id: "mac-sequoia-dark", name: "macOS Sequoia (Dark)", sub: "Classic Redwood Dark Menu Bar", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-sequoia" },
-                        { id: "mac-sequoia-light", name: "macOS Sequoia (Light)", sub: "Classic Redwood Solar Light Glass", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-sequoia-light" },
+                        { id: "mac-dark", name: "macOS (Dark)", sub: "Dark Frosted Menu Bar & Dock", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac" },
+                        { id: "mac-light", name: "macOS (Light)", sub: "Light Frosted Menu Bar & Dock", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-light" },
                         { id: "omarchy", name: "Omarchy Default", sub: "Linux Baseline Hyprland Bar", icon: "disguise.svg", isWin: false, cmd: "omarchy-undercover --disable" }
                       ]
 
@@ -3504,7 +3502,7 @@ ShellRoot {
                       ColumnLayout {
                         Layout.fillWidth: true
                         Text { text: "Desktop Background & Wallpapers"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 13; font.weight: Font.DemiBold; color: settingsWin.textPrimary }
-                        Text { text: "Choose from Windows 11 Fluent Bloom, macOS Tahoe 4K alpine, and Sequoia vistas"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary }
+                        Text { text: "Choose from Windows 11 Fluent Bloom and latest Apple macOS wallpapers"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary }
                       }
                     }
 
@@ -3517,10 +3515,8 @@ ShellRoot {
                       property var walls: [
                         { name: "Win11 Bloom Dark", file: "win11_bloom_dark.jpg" },
                         { name: "Win11 Bloom Light", file: "win11_bloom_light.jpg" },
-                        { name: "macOS Tahoe Dark", file: "macOS-Tahoe-Dark.jpg" },
-                        { name: "macOS Tahoe Light", file: "macOS-Tahoe-Light.jpg" },
-                        { name: "macOS Sequoia Dark", file: "macOS-Sequoia-Dark.jpg" },
-                        { name: "macOS Sequoia Light", file: "macOS-Sequoia-Light.jpg" }
+                        { name: "macOS Dark", file: "macOS-Dark.jpg" },
+                        { name: "macOS Light", file: "macOS-Light.jpg" }
                       ]
 
                       Repeater {
@@ -4261,16 +4257,16 @@ ShellRoot {
                     }
                   }
 
-                  // macOS Tahoe Dark (Flagship Default)
+                  // macOS Dark
                   Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.max(74, wDisCard3.implicitHeight + 28)
                     radius: 8
-                    color: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac-tahoe-dark" || settingsWin.currentDisguise === "mac")
+                    color: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac")
                            ? (settingsWin.isDark ? Qt.rgba(0.38, 0.80, 1.0, 0.12) : Qt.rgba(0, 0.40, 0.75, 0.08))
                            : (macDarkM.containsMouse ? (settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.04)) : settingsWin.cardBg)
-                    border.color: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac-tahoe-dark" || settingsWin.currentDisguise === "mac") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac-tahoe-dark" || settingsWin.currentDisguise === "mac") ? 2 : 1
+                    border.color: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac") ? settingsWin.accentColor : settingsWin.cardBorder
+                    border.width: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac") ? 2 : 1
 
                     RowLayout {
                       id: wDisCard3
@@ -4285,8 +4281,8 @@ ShellRoot {
                       }
                       ColumnLayout {
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Tahoe (Dark)" + ((settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac-tahoe-dark" || settingsWin.currentDisguise === "mac") ? " — Active" : ""); font.family: "Segoe UI, sans-serif"; font.pixelSize: 13; font.weight: Font.DemiBold; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Flagship dark alpine vista, Stage Manager & Tahoe glassmorphism"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "macOS (Dark)" + ((settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac") ? " — Active" : ""); font.family: "Segoe UI, sans-serif"; font.pixelSize: 13; font.weight: Font.DemiBold; color: settingsWin.textPrimary; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "Frosted glass menu bar, Stage Manager, dynamic dock & SF Pro fonts"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
                       }
                     }
                     MouseArea {
@@ -4298,16 +4294,16 @@ ShellRoot {
                     }
                   }
 
-                  // macOS Tahoe Light (Flagship Light)
+                  // macOS Light
                   Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.max(74, wDisCard4.implicitHeight + 28)
                     radius: 8
-                    color: (settingsWin.currentDisguise === "mac-light" || settingsWin.currentDisguise === "mac-tahoe-light")
+                    color: (settingsWin.currentDisguise === "mac-light")
                            ? (settingsWin.isDark ? Qt.rgba(0.38, 0.80, 1.0, 0.12) : Qt.rgba(0, 0.40, 0.75, 0.08))
                            : (macLightM.containsMouse ? (settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.04)) : settingsWin.cardBg)
-                    border.color: (settingsWin.currentDisguise === "mac-light" || settingsWin.currentDisguise === "mac-tahoe-light") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-light" || settingsWin.currentDisguise === "mac-tahoe-light") ? 2 : 1
+                    border.color: (settingsWin.currentDisguise === "mac-light") ? settingsWin.accentColor : settingsWin.cardBorder
+                    border.width: (settingsWin.currentDisguise === "mac-light") ? 2 : 1
 
                     RowLayout {
                       id: wDisCard4
@@ -4322,8 +4318,8 @@ ShellRoot {
                       }
                       ColumnLayout {
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Tahoe (Light)" + ((settingsWin.currentDisguise === "mac-light" || settingsWin.currentDisguise === "mac-tahoe-light") ? " — Active" : ""); font.family: "Segoe UI, sans-serif"; font.pixelSize: 13; font.weight: Font.DemiBold; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Light alpine glass theme, solar dock & crisp white-sur icons"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "macOS (Light)" + ((settingsWin.currentDisguise === "mac-light") ? " — Active" : ""); font.family: "Segoe UI, sans-serif"; font.pixelSize: 13; font.weight: Font.DemiBold; color: settingsWin.textPrimary; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "Light frosted glass menu bar, dynamic dock & WhiteSur icons"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
                       }
                     }
                     MouseArea {
@@ -4332,80 +4328,6 @@ ShellRoot {
                       hoverEnabled: true
                       cursorShape: Qt.PointingHandCursor
                       onClicked: settingsWin.runCmd("omarchy-undercover -mac-light")
-                    }
-                  }
-
-                  // macOS Sequoia Dark (Classic)
-                  Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: Math.max(74, wDisCard5.implicitHeight + 28)
-                    radius: 8
-                    color: (settingsWin.currentDisguise === "mac-sequoia-dark" || settingsWin.currentDisguise === "mac-sequoia")
-                           ? (settingsWin.isDark ? Qt.rgba(0.38, 0.80, 1.0, 0.12) : Qt.rgba(0, 0.40, 0.75, 0.08))
-                           : (macSeqDarkM.containsMouse ? (settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.04)) : settingsWin.cardBg)
-                    border.color: (settingsWin.currentDisguise === "mac-sequoia-dark" || settingsWin.currentDisguise === "mac-sequoia") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-sequoia-dark" || settingsWin.currentDisguise === "mac-sequoia") ? 2 : 1
-
-                    RowLayout {
-                      id: wDisCard5
-                      anchors.fill: parent
-                      anchors.margins: 14
-                      spacing: 12
-                      Image {
-                        Layout.preferredWidth: 24; Layout.preferredHeight: 24
-                        width: 24; height: 24
-                        source: "file://" + settingsWin.pluginDir + "/assets/icons/apple-logo.svg"
-                        fillMode: Image.PreserveAspectFit
-                      }
-                      ColumnLayout {
-                        Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Sequoia (Dark)" + ((settingsWin.currentDisguise === "mac-sequoia-dark" || settingsWin.currentDisguise === "mac-sequoia") ? " — Active" : ""); font.family: "Segoe UI, sans-serif"; font.pixelSize: 13; font.weight: Font.DemiBold; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Classic Sequoia dark redwood theme, menu bar & dynamic dock"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
-                      }
-                    }
-                    MouseArea {
-                      id: macSeqDarkM
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: settingsWin.runCmd("omarchy-undercover -mac-sequoia")
-                    }
-                  }
-
-                  // macOS Sequoia Light (Classic)
-                  Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: Math.max(74, wDisCard6.implicitHeight + 28)
-                    radius: 8
-                    color: (settingsWin.currentDisguise === "mac-sequoia-light")
-                           ? (settingsWin.isDark ? Qt.rgba(0.38, 0.80, 1.0, 0.12) : Qt.rgba(0, 0.40, 0.75, 0.08))
-                           : (macSeqLightM.containsMouse ? (settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.04)) : settingsWin.cardBg)
-                    border.color: (settingsWin.currentDisguise === "mac-sequoia-light") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-sequoia-light") ? 2 : 1
-
-                    RowLayout {
-                      id: wDisCard6
-                      anchors.fill: parent
-                      anchors.margins: 14
-                      spacing: 12
-                      Image {
-                        Layout.preferredWidth: 24; Layout.preferredHeight: 24
-                        width: 24; height: 24
-                        source: "file://" + settingsWin.pluginDir + "/assets/icons/apple-logo.svg"
-                        fillMode: Image.PreserveAspectFit
-                      }
-                      ColumnLayout {
-                        Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Sequoia (Light)" + (settingsWin.currentDisguise === "mac-sequoia-light" ? " — Active" : ""); font.family: "Segoe UI, sans-serif"; font.pixelSize: 13; font.weight: Font.DemiBold; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Classic Sequoia solar redwood light glass theme"; font.family: "Segoe UI, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
-                      }
-                    }
-                    MouseArea {
-                      id: macSeqLightM
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: settingsWin.runCmd("omarchy-undercover -mac-sequoia-light")
                     }
                   }
 

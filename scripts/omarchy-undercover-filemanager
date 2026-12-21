@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Omarchy Undercover File Manager Dispatcher
-# Launches Flea with tailored UI/UX matching the active Undercover disguise
+# Launches Folio (Omarchy's built-in file manager) styled for the active disguise
 # License: GPL-3.0-or-later
 #
 # omarchy:summary=File manager launcher styled for active camouflage preset (Windows Explorer or macOS Finder)
@@ -59,8 +59,21 @@ for arg in "$@"; do
     fi
 done
 
+set_folio_view_mode() {
+    local mode="$1"
+    local cfg="$HOME/.config/folio/folio.conf"
+    mkdir -p "$(dirname "$cfg")"
+    if [[ -f "$cfg" ]] && grep -qE '^viewMode=' "$cfg"; then
+        sed -i -E "s|^viewMode=.*|viewMode=${mode}|" "$cfg"
+    elif [[ -f "$cfg" ]] && grep -qE '^\[General\]' "$cfg"; then
+        sed -i -E "/^\[General\]/a viewMode=${mode}" "$cfg"
+    else
+        printf '[General]\nviewMode=%s\n' "$mode" > "$cfg"
+    fi
+}
+
 # If user configured a specific alternative file manager that exists, prioritize it
-if [[ "$CONFIGURED_FM" != "auto" && "$CONFIGURED_FM" != "flea" ]] && command -v "$CONFIGURED_FM" >/dev/null 2>&1; then
+if [[ "$CONFIGURED_FM" != "auto" && "$CONFIGURED_FM" != "folio" ]] && command -v "$CONFIGURED_FM" >/dev/null 2>&1; then
     if [[ ${#ARGS[@]} -eq 0 ]]; then
         exec "$CONFIGURED_FM" "$HOME"
     else
@@ -68,31 +81,33 @@ if [[ "$CONFIGURED_FM" != "auto" && "$CONFIGURED_FM" != "flea" ]] && command -v 
     fi
 fi
 
-# Primary: Flea QuickShell file manager with active disguise preset
-if command -v flea >/dev/null 2>&1; then
-    # Force OpenGL RHI backend: Vulkan produces a black screen on hybrid GPU setups (Intel + NVIDIA)
-    export QSG_RHI_BACKEND="${QSG_RHI_BACKEND:-opengl}"
+# Primary: Folio (Omarchy's built-in file manager) with active disguise view preset
+if command -v folio >/dev/null 2>&1; then
     case "$MODE" in
         mac)
-            # Refined macOS Finder UI: Miller columns view, crisp normal density, system font scale, breadcrumb address bar, preview column
-            flea --ui-state '{"view":"columns","density":"normal","keys":"mac","addressBar":"breadcrumb","display":{"textSize":{"mode":"system"}},"places":{"sidebarWidth":192,"showHome":true,"showNetwork":true,"showDevices":true,"showTrash":true,"driveSize":true,"trashCount":false,"rail":"shown"},"preview":{"column":true,"loadOn":"automatic","thumbnails":"media","thumbSize":"medium","ctrlZoom":true},"columns":["name","date","kind","size"],"foldersFirst":true,"hidden":false}' >/dev/null 2>&1 || true
+            # macOS Finder preset: Miller columns view
+            set_folio_view_mode "columns"
             ;;
         windows)
-            # Refined Windows 11 File Explorer UI: Details list view, crisp normal density, system font scale, path address bar
-            flea --ui-state '{"view":"list","density":"normal","keys":"windows","addressBar":"path","display":{"textSize":{"mode":"system"}},"places":{"sidebarWidth":220,"showHome":true,"showNetwork":true,"showDevices":true,"showTrash":true,"driveSize":true,"trashCount":false,"rail":"shown"},"preview":{"column":false},"columns":["name","date","kind","size"],"foldersFirst":true,"hidden":false}' >/dev/null 2>&1 || true
+            # Windows 11 File Explorer preset: Details list view
+            set_folio_view_mode "list"
             ;;
         *)
             ;;
     esac
 
     if [[ ${#ARGS[@]} -eq 0 ]]; then
-        exec flea --gui "$HOME"
+        exec folio "$HOME"
     else
-        exec flea --gui "${ARGS[@]}"
+        exec folio "${ARGS[@]}"
     fi
 fi
 
-# Fallback: Launch alternative installed file manager
+# Fallback: Omarchy files launcher or alternative installed file manager
+if command -v omarchy-launch-files >/dev/null 2>&1 && [[ ${#ARGS[@]} -eq 0 ]]; then
+    exec omarchy-launch-files
+fi
+
 for fm in nautilus thunar dolphin nemo pcmanfm pcmanfm-qt xdg-open; do
     if command -v "$fm" >/dev/null 2>&1; then
         target="${ARGS[0]:-$HOME}"

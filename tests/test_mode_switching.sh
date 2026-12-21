@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Test mode switching options and settings presets (Tahoe & Sequoia)
+# Test mode switching options and settings presets (macOS & Windows 11)
 # ==============================================================================
 set -euo pipefail
 
@@ -13,16 +13,24 @@ SETTINGS_QML="$REPO_ROOT/configs/quickshell/mac-settings/shell.qml"
 
 echo "Checking omarchy-undercover CLI help..."
 help_output=$("$UNDERCOVER" --help 2>&1 || true)
-echo "$help_output" | grep -qi "tahoe" || { echo "ERROR: 'tahoe' not found in undercover help" >&2; exit 1; }
-echo "$help_output" | grep -qi "sequoia" || { echo "ERROR: 'sequoia' not found in undercover help" >&2; exit 1; }
+echo "$help_output" | grep -qi -- "-mac" || { echo "ERROR: '-mac' not found in undercover help" >&2; exit 1; }
+echo "$help_output" | grep -qi -- "-mac-light" || { echo "ERROR: '-mac-light' not found in undercover help" >&2; exit 1; }
+if echo "$help_output" | grep -qiE "tahoe|sequoia"; then
+  echo "ERROR: dual Apple names (tahoe/sequoia) still present in undercover help" >&2
+  exit 1
+fi
 
 echo "Checking omarchy-undercover-settings WALLPAPERS list..."
-grep -q "macOS-Tahoe-Dark" "$SETTINGS_GTK" || { echo "ERROR: 'macOS-Tahoe-Dark' not found in settings GTK" >&2; exit 1; }
-grep -q "macOS-Tahoe-Light" "$SETTINGS_GTK" || { echo "ERROR: 'macOS-Tahoe-Light' not found in settings GTK" >&2; exit 1; }
+grep -q "macOS-Dark.jpg" "$SETTINGS_GTK" || { echo "ERROR: 'macOS-Dark.jpg' not found in settings GTK" >&2; exit 1; }
+grep -q "macOS-Light.jpg" "$SETTINGS_GTK" || { echo "ERROR: 'macOS-Light.jpg' not found in settings GTK" >&2; exit 1; }
 
-echo "Checking mac-settings/shell.qml for Tahoe & Sequoia options..."
-grep -qi "tahoe" "$SETTINGS_QML" || { echo "ERROR: 'tahoe' not found in mac-settings/shell.qml" >&2; exit 1; }
-grep -qi "sequoia" "$SETTINGS_QML" || { echo "ERROR: 'sequoia' not found in mac-settings/shell.qml" >&2; exit 1; }
+echo "Checking mac-settings/shell.qml for unified macOS naming..."
+grep -q "macOS (Dark)" "$SETTINGS_QML" || { echo "ERROR: 'macOS (Dark)' not found in mac-settings/shell.qml" >&2; exit 1; }
+grep -q "macOS (Light)" "$SETTINGS_QML" || { echo "ERROR: 'macOS (Light)' not found in mac-settings/shell.qml" >&2; exit 1; }
+if grep -qiE "tahoe|sequoia" "$SETTINGS_QML"; then
+  echo "ERROR: dual Apple names (tahoe/sequoia) still present in mac-settings/shell.qml" >&2
+  exit 1
+fi
 
 echo "Checking omarchy-undercover persistence flags and --startup hook..."
 echo "$help_output" | grep -qi -- "--persistent" || { echo "ERROR: '--persistent' not found in undercover help" >&2; exit 1; }

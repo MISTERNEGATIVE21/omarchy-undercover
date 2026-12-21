@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Copyright (C) 2026 misternegative21
-# Omarchy Undercover - Wallpaper Manager (Tahoe, Sequoia & Windows 11)
+# Omarchy Undercover - Wallpaper Manager (macOS & Windows 11)
 # License: GPL-3.0-or-later
 #
-# omarchy:summary=Apply wallpaper for macOS Tahoe, Sequoia, or Windows 11 modes
+# omarchy:summary=Apply wallpaper for macOS or Windows 11 modes
 # omarchy:args=[-s|--set <preset|path>]
-# omarchy:examples=omarchy-undercover-wallpaper -s macOS-Tahoe-Dark.jpg
+# omarchy:examples=omarchy-undercover-wallpaper -s macOS-Dark.jpg
 # ==============================================================================
 
 set -uo pipefail
@@ -78,7 +78,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$requested" ]]; then
-    requested=$(get_setting "WALLPAPER" "macOS-Tahoe-Dark.jpg")
+    requested=$(get_setting "WALLPAPER" "macOS-Dark.jpg")
 fi
 
 # Strip surrounding single or double quotes
@@ -108,8 +108,8 @@ else
 fi
 
 if [[ -z "$wp_file" ]]; then
-    # Fallback cascade: Tahoe Dark -> Bloom Dark -> Sequoia Dark
-    for fallback in "macOS-Tahoe-Dark.jpg" "win11_bloom_dark.jpg" "macOS-Sequoia-Dark.jpg"; do
+    # Fallback cascade: macOS Dark -> Bloom Dark
+    for fallback in "macOS-Dark.jpg" "win11_bloom_dark.jpg"; do
         for dir in "${WP_SEARCH_DIRS[@]}"; do
             if [[ -f "$dir/$fallback" ]]; then
                 wp_file="$dir/$fallback"

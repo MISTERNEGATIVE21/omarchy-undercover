@@ -1,5 +1,5 @@
 # Omarchy shell surfaces for Windows 11 Fluent Dark.
-# Configures QuickShell and Flea (File Explorer mode) typography, layout, and control styling.
+# Configures QuickShell and Folio (File Explorer mode) typography, layout, and control styling.
 
 [bar]
 scale-with-font  = true

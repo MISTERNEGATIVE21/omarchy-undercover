@@ -180,10 +180,10 @@ def create_shadowed_screenshot(im, radius=18, shadow_blur=26, shadow_offset=(0, 
 
 def create_split_hero_backdrop(hero_w, hero_h):
     """
-    Creates the half macOS Sequoia, half Windows 11 Bloom banner
+    Creates the half macOS , half Windows 11 Bloom banner
     with a perfectly anti-aliased diagonal glass divider line, ambient glow, and bottom fade.
     """
-    mac_wp = os.path.join(ROOT_DIR, "assets/wallpapers/macOS-Tahoe-Dark.jpg")
+    mac_wp = os.path.join(ROOT_DIR, "assets/wallpapers/macOS-Dark.jpg")
     win_wp = os.path.join(ROOT_DIR, "assets/wallpapers/win11_bloom_dark.jpg")
     
     im_mac = Image.open(mac_wp).resize((hero_w, hero_h), Image.Resampling.LANCZOS)
@@ -352,7 +352,7 @@ def build_showcase():
     hero_badges = [
         ("✓ Verified Omarchy Plugin", (6, 78, 59), (110, 231, 183), (16, 185, 129)),
         ("v7.4.6 Release", (30, 58, 138), (147, 197, 253), (59, 130, 246)),
-        ("macOS Tahoe & Sequoia", (19, 78, 74), (94, 234, 212), (20, 184, 166)),
+        ("macOS", (19, 78, 74), (94, 234, 212), (20, 184, 166)),
         ("macOS Stage Manager", (88, 28, 135), (216, 180, 254), (168, 85, 247)),
         ("Apple Aerial Screensavers", (120, 53, 15), (254, 243, 199), (217, 119, 6)),
         ("Quickshell 4.0+ & Waybar", (67, 56, 202), (199, 210, 254), (99, 102, 241)),
@@ -374,7 +374,7 @@ def build_showcase():
     
     # Description lines
     draw = ImageDraw.Draw(canvas)
-    draw_centered_text(draw, y, "Instantly transform your Omarchy Hyprland desktop into Apple macOS Tahoe / Sequoia or Windows 11 Fluent.", f_hero_p, (241, 245, 249))
+    draw_centered_text(draw, y, "Instantly transform your Omarchy Hyprland desktop into Apple macOS or Windows 11 Fluent.", f_hero_p, (241, 245, 249))
     y += 38
     draw_centered_text(draw, y, "Engineered for presentation disguise and privacy with authentic typography, physics, and seamless rollback protection.", f_hero_p, (203, 213, 225))
     y += 120
@@ -383,8 +383,8 @@ def build_showcase():
     draw.line([(MARGIN_X, y), (WIDTH - MARGIN_X, y)], fill=(40, 52, 78), width=1)
     y += 60
     
-    # 3. Apple macOS Tahoe & Sequoia Section
-    print("Rendering Apple macOS Tahoe & Sequoia section...")
+    # 3. Apple macOS Section
+    print("Rendering Apple macOS section...")
     f_sec_title = get_font("sf_bold", 44)
     f_sec_desc = get_font("sf_regular", 22)
     f_chip = get_font("sf_semibold", 16)
@@ -392,13 +392,13 @@ def build_showcase():
     sec_x = MARGIN_X
     with Image.open(apple_path) as a_img:
         canvas.paste(a_img, (sec_x, y + 2), a_img)
-    draw.text((sec_x + 68, y), "Apple macOS Tahoe & Sequoia Mode", font=f_sec_title, fill=TEXT_TITLE)
+    draw.text((sec_x + 68, y), "Apple macOS Mode", font=f_sec_title, fill=TEXT_TITLE)
     y += 58
-    draw.text((sec_x, y), "Authentic Cupertino desktop experience featuring macOS Tahoe 4K alpine vistas, Stage Manager window organizer, Apple Aerial screensavers, and dynamic dock.", font=f_sec_desc, fill=TEXT_MUTED)
+    draw.text((sec_x, y), "Authentic Cupertino desktop experience featuring macOS 4K alpine vistas, Stage Manager window organizer, Apple Aerial screensavers, and dynamic dock.", font=f_sec_desc, fill=TEXT_MUTED)
     y += 48
     
     mac_chips = [
-        ("macOS Tahoe 4K Alpine", (30, 41, 59), (226, 232, 240), (51, 65, 85)),
+        ("macOS 4K Alpine", (30, 41, 59), (226, 232, 240), (51, 65, 85)),
         ("Stage Manager Window Rail", (30, 41, 59), (226, 232, 240), (51, 65, 85)),
         ("Apple Aerial Screensavers", (30, 41, 59), (226, 232, 240), (51, 65, 85)),
         ("Frosted Glass Top Bar", (30, 41, 59), (226, 232, 240), (51, 65, 85)),
@@ -418,7 +418,7 @@ def build_showcase():
         screenshot_rel_path="assets/screenshots/MacOS_Dark.png",
         badge_text="DARK PRESET",
         badge_bg=(59, 7, 100), badge_fg=(233, 213, 255), badge_border=(147, 51, 234),
-        title_text="macOS Tahoe & Sequoia — Dark Mode",
+        title_text="macOS — Dark Mode",
         subtitle_text="Night-mode frosted menu bar with Stage Manager live window rail, control center, and dynamic floating dock",
         callouts=[
             ("STAGE MANAGER", "Live window previews, app grouping, Super+` / Super+Tab"),
@@ -436,11 +436,11 @@ def build_showcase():
         screenshot_rel_path="assets/screenshots/MacOS_Light.png",
         badge_text="LIGHT PRESET",
         badge_bg=(120, 53, 15), badge_fg=(254, 243, 199), badge_border=(217, 119, 6),
-        title_text="macOS Sequoia — Light Mode",
-        subtitle_text="Daylight aesthetic with high-vibrancy frosted menu bar, authentic light-mode dock, and Sequoia day wallpaper",
+        title_text="macOS — Light Mode",
+        subtitle_text="Daylight aesthetic with high-vibrancy frosted menu bar, authentic light-mode dock, and day wallpaper",
         callouts=[
             ("CONTRAST", "Crisp daylight typography, translucent blur & shadow"),
-            ("DOCK STYLING", "Light theme glass dock with native Sequoia icons"),
+            ("DOCK STYLING", "Light theme glass dock with native macOS icons"),
             ("HARMONY", "Seamless light wallpaper and system palette integration")
         ],
         font_family="sf"
@@ -661,7 +661,7 @@ def build_banner_preview():
     BANNER_H = 720
     print(f"Generating 1200x720 banner preview at {OUTPUT_PATH}...")
     
-    mac_wp = os.path.join(ROOT_DIR, "assets/wallpapers/macOS-Tahoe-Dark.jpg")
+    mac_wp = os.path.join(ROOT_DIR, "assets/wallpapers/macOS-Dark.jpg")
     win_wp = os.path.join(ROOT_DIR, "assets/wallpapers/win11_bloom_dark.jpg")
 
     im_mac = Image.open(mac_wp).resize((BANNER_W, BANNER_H), Image.Resampling.LANCZOS)
@@ -720,7 +720,7 @@ def build_banner_preview():
     badges = [
         ("✓ Verified Plugin", (6, 78, 59), (110, 231, 183), (16, 185, 129)),
         ("v7.4.6 Release", (30, 58, 138), (147, 197, 253), (59, 130, 246)),
-        ("macOS Tahoe & Sequoia", (19, 78, 74), (94, 234, 212), (20, 184, 166)),
+        ("macOS", (19, 78, 74), (94, 234, 212), (20, 184, 166)),
         ("Windows 11 Fluent", (12, 74, 110), (186, 230, 253), (2, 132, 199)),
         ("Stage Manager & Aerials", (88, 28, 135), (216, 180, 254), (168, 85, 247)),
         ("Quickshell & Waybar", (67, 56, 202), (199, 210, 254), (99, 102, 241)),
@@ -747,12 +747,11 @@ def build_banner_preview():
     shot_h = 290
     cards_y = 236
 
-    # Left Card: macOS Tahoe
-    c1_x = margin_x
+    # Left Card: macOS c1_x = margin_x
     draw_rounded_rect_aa(canvas, [c1_x, cards_y, c1_x + card_w, cards_y + card_h], radius=18, fill=(16, 22, 34, 235), outline=(45, 58, 86), outline_width=1)
-    draw_pill(canvas, c1_x + 16, cards_y + 12, "macOS Tahoe Mode", get_font("sf_semibold", 11), (59, 7, 100), (233, 213, 255), padding=(10, 3), border_color=(147, 51, 234))
+    draw_pill(canvas, c1_x + 16, cards_y + 12, "macOS Mode", get_font("sf_semibold", 11), (59, 7, 100), (233, 213, 255), padding=(10, 3), border_color=(147, 51, 234))
     draw = ImageDraw.Draw(canvas)
-    draw.text((c1_x + 162, cards_y + 13), "Tahoe 4K • Stage Manager • Dynamic Dock", font=f_card_sub, fill=(148, 163, 184))
+    draw.text((c1_x + 162, cards_y + 13), "4K • Stage Manager • Dynamic Dock", font=f_card_sub, fill=(148, 163, 184))
 
     with Image.open(os.path.join(ROOT_DIR, "assets/screenshots/MacOS_Dark.png")) as s_mac:
         s_mac_res = s_mac.resize((shot_w, shot_h), Image.Resampling.LANCZOS)

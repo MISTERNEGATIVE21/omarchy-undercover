@@ -1,5 +1,5 @@
 -- =============================================================================
--- Omarchy Undercover - Apple macOS Sequoia Mode for Hyprland (Lua module)
+-- Omarchy Undercover - Apple macOS Mode for Hyprland (Lua module)
 -- =============================================================================
 
 local home = os.getenv("HOME")
@@ -153,7 +153,7 @@ hl.config({
   },
 })
 
--- Apple macOS Sequoia / Tahoe Spring & Fluid Animation Physics
+-- Apple macOS / macOS Spring & Fluid Animation Physics
 hl.curve("macFluid", { type = "bezier", points = { { 0.16, 1.0 }, { 0.3, 1.0 } } })
 hl.curve("macSpring", { type = "bezier", points = { { 0.1, 0.9 }, { 0.2, 1.0 } } })
 hl.curve("macEase", { type = "bezier", points = { { 0.25, 1.0 }, { 0.5, 1.0 } } })
@@ -201,7 +201,7 @@ if o and o.rebind then
 end
 
 -- ---------------------------------------------------------------------------
--- Configurable macOS Sequoia Keybindings
+-- Configurable macOS Keybindings
 -- ---------------------------------------------------------------------------
 local keybindings_enabled = get_setting("ENABLE_KEYBINDINGS", "false") == "true"
 local override_omarchy = get_setting("OVERRIDE_DEFAULT_KEYBINDINGS", "false") == "true"
@@ -238,13 +238,13 @@ if keybindings_enabled and hl and hl.bind then
   bind_key("BIND_MAC_FINDER", "SUPER + E", exec_cmd("omarchy-undercover-filemanager"), "macOS Finder")
   bind_key("BIND_MAC_MINIMIZE", "SUPER + M", exec_cmd("omarchy-undercover-minimize"), "Minimize window")
   bind_key("BIND_MAC_DESKTOP", "SUPER + D", exec_cmd("omarchy-undercover-show-desktop"), "Show desktop")
-  local lock_cmd_str = "qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service lock 2>/dev/null || qs ipc call omarchy-undercover-service lock 2>/dev/null || " .. find_script("omarchy-mac-screensaver") .. " --lock || omarchy-system-lock || hyprlock || loginctl lock-session"
+  local lock_cmd_str = find_script("omarchy-mac-screensaver") .. " --lock || omarchy-system-lock || hyprlock || loginctl lock-session"
   bind_key("BIND_MAC_LOCK", "SUPER + CTRL + Q", hl.dsp.exec_cmd(lock_cmd_str), "Lock screen (macOS shortcut)", { locked = true })
   bind_key("BIND_LINUX_LOCK", "SUPER + CTRL + L", hl.dsp.exec_cmd(lock_cmd_str), "Lock screen (Linux shortcut)", { locked = true })
   bind_key("BIND_MAC_ACTIVITYMONITOR", "SUPER + ALT + ESCAPE", exec_cmd("omarchy-mac-activitymonitor"), "Activity Monitor / Force Quit")
   bind_key("BIND_MAC_CLOSE", "SUPER + Q", hl.dsp.window.close(), "Quit / Close window")
 
-  -- macOS Sequoia Native Window Tiling Shortcuts (Ctrl + Super + Arrows)
+  -- macOS Native Window Tiling Shortcuts (Ctrl + Super + Arrows)
   bind_key("BIND_MAC_SNAP_LEFT", "SUPER + CTRL + LEFT", exec_cmd("omarchy-undercover-snap left"), "macOS Tile Left Half")
   bind_key("BIND_MAC_SNAP_RIGHT", "SUPER + CTRL + RIGHT", exec_cmd("omarchy-undercover-snap right"), "macOS Tile Right Half")
   bind_key("BIND_MAC_SNAP_UP", "SUPER + CTRL + UP", exec_cmd("omarchy-undercover-snap up"), "macOS Maximize / Zoom Window")
@@ -305,7 +305,7 @@ end
 
 -- macOS Finder / File Manager Window Rules
 hl.window_rule({
-  match = { class = "(com.thisisgm.flea|flea|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)" },
+  match = { class = "(folio|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)" },
   float = true,
   center = true,
   size = { 1060, 660 },
@@ -313,7 +313,7 @@ hl.window_rule({
 })
 
 if o and o.window then
-  o.window({ class = "^(com.thisisgm.flea|flea|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)$" }, {
+  o.window({ class = "^(folio|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)$" }, {
     float = true,
     center = true,
     size = { 1060, 660 },

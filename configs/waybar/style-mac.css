@@ -1,4 +1,4 @@
-/* macOS Sequoia / Sonoma — Pixel Perfect Frosted Top Menu Bar */
+/* macOS — Pixel Perfect Frosted Top Menu Bar */
 * {
     font-family: "SF Pro Text", "SF Pro Display", "JetBrainsMono Nerd Font", "Inter", sans-serif;
     font-size: 13px;
@@ -89,7 +89,7 @@ window#waybar.mac-topbar #custom-control-center {
     font-size: 14px;
 }
 
-/* macOS Sequoia / Sonoma — Dynamically Auto-Sizing Floating Bottom Dock */
+/* macOS — Dynamically Auto-Sizing Floating Bottom Dock */
 window#waybar.mac-dock {
     background-color: transparent;
     border: none;

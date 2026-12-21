@@ -165,20 +165,14 @@ Item {
     printErrors: false
     onLoaded: {
       var s = text().trim()
-      if (s) {
-        root.previousState = root.currentState
-        root.currentState = s
-      }
-    }
-    onFileChanged: {
-      reload()
-      var s = text().trim()
       if (s && s !== root.currentState) {
+        var hadPrevious = root.previousState !== ""
         root.previousState = root.currentState
         root.currentState = s
-        root.playSwitchSound(s)
+        if (hadPrevious) root.playSwitchSound(s)
       }
     }
+    onFileChanged: reload()
   }
 
   FileView {
@@ -187,10 +181,7 @@ Item {
     watchChanges: true
     printErrors: false
     onLoaded: root.reloadScreensaverConfig()
-    onFileChanged: {
-      reload()
-      root.reloadScreensaverConfig()
-    }
+    onFileChanged: reload()
   }
 
   // Wayland Idle Monitor for macOS Mode

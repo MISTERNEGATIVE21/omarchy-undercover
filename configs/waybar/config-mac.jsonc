@@ -38,7 +38,7 @@
     "custom/finder-title": {
       "format": "Finder",
       "tooltip": "macOS Finder",
-      "on-click": "flea"
+      "on-click": "omarchy-undercover-filemanager"
     },
     "hyprland/window": {
       "format": "{}",
@@ -134,7 +134,7 @@
     "custom/dock-finder": {
       "format": "   ",
       "tooltip": "Finder",
-      "on-click": "flea"
+      "on-click": "omarchy-undercover-filemanager"
     },
     "custom/dock-launchpad": {
       "format": "   ",
@@ -159,7 +159,7 @@
     "custom/dock-photos": {
       "format": "   ",
       "tooltip": "Photos",
-      "on-click": "flea ~/Pictures"
+      "on-click": "omarchy-undercover-filemanager ~/Pictures"
     },
     "custom/dock-appstore": {
       "format": "   ",

@@ -133,12 +133,12 @@ PanelWindow {
         player.stop();
     }
 
-    // Instant Backdrop: Authentic macOS Tahoe HDR wallpaper (Prevents black flash while video decodes)
+    // Instant Backdrop: Latest macOS wallpaper (Prevents black flash while video decodes)
     Image {
         id: bgFallback
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
-        source: "file://" + (surface.owner ? surface.owner.pluginDir : "") + "/assets/wallpapers/macOS-Tahoe-Dark.jpg"
+        source: "file://" + (surface.owner ? surface.owner.pluginDir : "") + "/assets/wallpapers/macOS-Dark.jpg"
         asynchronous: true
         smooth: true
     }
@@ -213,7 +213,7 @@ PanelWindow {
         }
     }
 
-    // Top Clock & Date Section (Authentic macOS Sonoma / Sequoia / Tahoe Aerial screensaver style)
+    // Top Clock & Date Section (Apple macOS Aerial screensaver style)
     ColumnLayout {
         id: clockCol
         anchors.top: parent.top

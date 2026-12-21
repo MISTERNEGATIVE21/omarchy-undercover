@@ -89,21 +89,20 @@ BarWidget {
     owner: root
     bar: root.bar
     open: root.menuOpen
+    padding: Style.space(6)
+    gap: Style.space(4)
     contentWidth: 230
-    contentHeight: menuCol.implicitHeight + 16
+    contentHeight: menuCol.implicitHeight + Style.space(12)
 
-    Rectangle {
+    Item {
       anchors.fill: parent
-      color: Commons.Color.background
-      radius: 10
-      border.color: Qt.rgba(1, 1, 1, 0.16)
-      border.width: 1
       clip: true
 
       ColumnLayout {
         id: menuCol
-        anchors.fill: parent
-        anchors.margins: 6
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
         spacing: 2
 
         // Menu Items
@@ -254,7 +253,7 @@ BarWidget {
             font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 12
             color: m8.containsMouse ? "#ffffff" : Commons.Color.foreground
           }
-          MouseArea { id: m8; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.runCmd("qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service lock 2>/dev/null || qs ipc call omarchy-undercover-service lock 2>/dev/null || omarchy-mac-screensaver --lock || omarchy-system-lock || hyprlock || loginctl lock-session") }
+          MouseArea { id: m8; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.runCmd("out=$(qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service lock 2>/dev/null || true); if [ \"$out\" != \"ok\" ]; then omarchy-mac-screensaver --lock || omarchy-system-lock || hyprlock || loginctl lock-session; fi") }
         }
       }
     }

@@ -3,7 +3,7 @@
 # omarchy-mac-screensaver — macOS Aerial Video Screen Saver Manager & Downloader
 #
 # Manages video screensaver preferences, official Apple Aerial 4K/1080p CDN assets,
-# and IPC interactions for Omarchy Undercover (macOS Sequoia Camouflage mode).
+# and IPC interactions for Omarchy Undercover (macOS Camouflage mode).
 #
 # License: GPL-3.0-or-later
 # ==============================================================================
@@ -101,12 +101,26 @@ write_setting() {
     _update_conf "$SETTINGS_FILE" "$key" "$val"
 }
 
+call_qs_ipc() {
+    local method="$1"
+    if ! command -v qs &>/dev/null; then
+        return 1
+    fi
+    local out=""
+    out="$(qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service "$method" 2>/dev/null || true)"
+    if [[ "$out" == "ok" ]]; then
+        return 0
+    fi
+    out="$(qs ipc call omarchy-undercover-service "$method" 2>/dev/null || true)"
+    if [[ "$out" == "ok" ]]; then
+        return 0
+    fi
+    return 1
+}
+
 notify_quickshell() {
     # Notify omarchy-undercover-service via Quickshell IPC if running
-    if command -v qs &>/dev/null; then
-        qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service reloadScreensaverConfig &>/dev/null || \
-        qs ipc call omarchy-undercover-service reloadScreensaverConfig &>/dev/null || true
-    fi
+    call_qs_ipc reloadScreensaverConfig || true
 }
 
 run_wlroots_screensaver() {
@@ -162,7 +176,7 @@ EOF
 
         # Run mpv in fullscreen as a native Wayland client with hardware acceleration
         mpv --title="omarchy-undercover-screensaver" \
-            --app-id="omarchy-undercover-screensaver" \
+            --wayland-app-id="omarchy-undercover-screensaver" \
             --fs \
             --loop=inf \
             --no-audio \
@@ -211,25 +225,14 @@ EOF
 }
 
 dispatch_preview() {
-    local qs_ok=false
-    if command -v qs &>/dev/null; then
-        if qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service previewScreensaver &>/dev/null || \
-           qs ipc call omarchy-undercover-service previewScreensaver &>/dev/null; then
-            qs_ok=true
-        fi
-    fi
-
-    if [[ "$qs_ok" == "false" ]]; then
-        echo "Quickshell unavailable. Falling back to wlroots screensaver..."
+    if ! call_qs_ipc previewScreensaver; then
+        echo "Quickshell service unavailable. Falling back to wlroots screensaver..."
         run_wlroots_screensaver --preview
     fi
 }
 
 dispatch_dismiss() {
-    if command -v qs &>/dev/null; then
-        qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service dismissScreensaver &>/dev/null || \
-        qs ipc call omarchy-undercover-service dismissScreensaver &>/dev/null || true
-    fi
+    call_qs_ipc dismissScreensaver || true
     pkill -f 'omarchy-undercover-screensaver' 2>/dev/null || true
     pkill -x mpvpaper 2>/dev/null || true
 }
@@ -299,12 +302,12 @@ sizes = {
 }
 
 thumbnails = {
-    "sonoma_horizon": "Sonoma-dark.jpg",
-    "yosemite": "Ventura-dark.jpg",
-    "patagonia": "Monterey-dark.jpg",
-    "greenland": "WhiteSur-dark.jpg",
-    "grand_canyon": "redsand-default.jpg",
-    "dubai_night": "linux-wp14.jpg"
+    "sonoma_horizon": "macOS-Dark.jpg",
+    "yosemite": "macOS-Dark.jpg",
+    "patagonia": "macOS-Dark.jpg",
+    "greenland": "macOS-Light.jpg",
+    "grand_canyon": "macOS-Light.jpg",
+    "dubai_night": "macOS-Dark.jpg"
 }
 
 urls = {
@@ -329,7 +332,7 @@ for cid in catalog_ids:
         "size": sizes[cid],
         "source": "YouTube (1080p)",
         "url": urls[cid],
-        "thumbnail": thumbnails.get(cid, "macOS-Tahoe-Dark.jpg"),
+        "thumbnail": thumbnails.get(cid, "macOS-Dark.jpg"),
         "installed": installed,
         "path": target_file if installed else ""
     })
@@ -640,15 +643,7 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         --run|--start)
-            # Try Quickshell first, fallback to wlroots
-            local qs_ok=false
-            if command -v qs &>/dev/null; then
-                if qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service previewScreensaver &>/dev/null || \
-                   qs ipc call omarchy-undercover-service previewScreensaver &>/dev/null; then
-                    qs_ok=true
-                fi
-            fi
-            if [[ "$qs_ok" == "false" ]]; then
+            if ! call_qs_ipc previewScreensaver; then
                 run_wlroots_screensaver --run
             fi
             exit 0
@@ -667,7 +662,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         --optimize|-opt)
             shift
-            local target_to_opt="${1:-$SCREENSAVER_DIR}"
+            target_to_opt="${1:-$SCREENSAVER_DIR}"
             if [[ -d "$target_to_opt" ]]; then
                 for f in "$target_to_opt"/*.mp4 "$target_to_opt"/*.webm "$target_to_opt"/*.mov; do
                     [[ -f "$f" ]] || continue

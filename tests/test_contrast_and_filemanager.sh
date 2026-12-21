@@ -14,19 +14,19 @@ MAC_APPMENU="$REPO_DIR/widgets/mac-appmenu.qml"
 FONTS_WIN="$REPO_DIR/configs/fontconfig/fonts.conf"
 FONTS_MAC="$REPO_DIR/configs/fontconfig/fonts-mac.conf"
 
-# 1. Flea UI configuration presets
-if ! grep -q '"view":"columns"' "$FM_SCRIPT"; then
+# 1. Folio (built-in Omarchy file manager) view mode presets
+if ! grep -q 'set_folio_view_mode "columns"' "$FM_SCRIPT"; then
   echo "FAIL: omarchy-undercover-filemanager missing macOS Miller columns view preset" >&2
   exit 1
 fi
 
-if ! grep -q '"view":"list"' "$FM_SCRIPT"; then
+if ! grep -q 'set_folio_view_mode "list"' "$FM_SCRIPT"; then
   echo "FAIL: omarchy-undercover-filemanager missing Windows 11 Details list view preset" >&2
   exit 1
 fi
 
-if ! grep -q '"addressBar":"breadcrumb"' "$FM_SCRIPT" || ! grep -q '"addressBar":"path"' "$FM_SCRIPT"; then
-  echo "FAIL: omarchy-undercover-filemanager missing addressBar configuration" >&2
+if ! grep -q 'exec folio' "$FM_SCRIPT"; then
+  echo "FAIL: omarchy-undercover-filemanager missing Folio launcher" >&2
   exit 1
 fi
 
@@ -52,9 +52,9 @@ if grep -q "style: Text.Outline" "$MAC_APPMENU"; then
   exit 1
 fi
 
-# 4. Fontconfig Flea Process Mapping & Script Handlers
-if ! grep -q '<test name="prgname"><string>flea</string></test>' "$FONTS_WIN" || ! grep -q '<string>Segoe UI</string>' "$FONTS_WIN"; then
-  echo "FAIL: configs/fontconfig/fonts.conf missing flea monospace -> Segoe UI rule" >&2
+# 4. Fontconfig Folio Process Mapping & Script Handlers
+if ! grep -q '<test name="prgname"><string>folio</string></test>' "$FONTS_WIN" || ! grep -q '<string>Segoe UI</string>' "$FONTS_WIN"; then
+  echo "FAIL: configs/fontconfig/fonts.conf missing folio monospace -> Segoe UI rule" >&2
   exit 1
 fi
 
@@ -63,8 +63,8 @@ if [[ ! -f "$FONTS_MAC" ]]; then
   exit 1
 fi
 
-if ! grep -q '<test name="prgname"><string>flea</string></test>' "$FONTS_MAC" || ! grep -q '<string>SF Pro Text</string>' "$FONTS_MAC"; then
-  echo "FAIL: configs/fontconfig/fonts-mac.conf missing flea monospace -> SF Pro Text rule" >&2
+if ! grep -q '<test name="prgname"><string>folio</string></test>' "$FONTS_MAC" || ! grep -q '<string>SF Pro Text</string>' "$FONTS_MAC"; then
+  echo "FAIL: configs/fontconfig/fonts-mac.conf missing folio monospace -> SF Pro Text rule" >&2
   exit 1
 fi
 

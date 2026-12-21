@@ -1,5 +1,5 @@
-# Omarchy shell surfaces for macOS Sequoia Light.
-# Configures QuickShell and Flea (Finder mode) typography, layout, and control styling.
+# Omarchy shell surfaces for macOS Light.
+# Configures QuickShell and Folio (Finder mode) typography, layout, and control styling.
 
 [bar]
 scale-with-font  = true

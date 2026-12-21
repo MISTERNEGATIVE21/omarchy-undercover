@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-macOS Sequoia Top Bar Application Menus (File, Edit, View, Go, Window, Help)
+macOS Top Bar Application Menus (File, Edit, View, Go, Window, Help)
 """
 
 import sys

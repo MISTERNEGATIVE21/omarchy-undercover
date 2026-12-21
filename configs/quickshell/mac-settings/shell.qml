@@ -50,7 +50,7 @@ ShellRoot {
     property string searchQuery: ""
     property real sidebarWidth: 250
 
-    // Authentic macOS Sequoia Dynamic Accent Colors
+    // Authentic macOS Dynamic Accent Colors
     readonly property color accentColor: {
       if (activeAccent && activeAccent.length === 6) {
         return "#" + activeAccent
@@ -93,7 +93,7 @@ ShellRoot {
     property int windowGaps: 8
     property int windowRounding: 10
     property string currentDisguise: "mac-dark"
-    property string currentWallpaper: "macOS-Tahoe-Dark.jpg"
+    property string currentWallpaper: "macOS-Dark.jpg"
     property string pluginDir: Quickshell.env("OMARCHY_PLUGIN_DIR") || (settingsWin.homeDir + "/.config/omarchy/plugins/omarchy-undercover")
 
     function runCmd(cmd) {
@@ -629,7 +629,7 @@ ShellRoot {
                   fillMode: Image.PreserveAspectFit
                 }
                 Text {
-                  text: "macOS Tahoe"
+                  text: "macOS"
                   font.family: "SF Pro Text, -apple-system, sans-serif"
                   font.pixelSize: 11
                   font.weight: Font.Medium
@@ -1013,7 +1013,7 @@ ShellRoot {
                         // Light Desktop Preview
                         Image {
                           anchors.fill: parent
-                          source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/macOS-Tahoe-Light.jpg"
+                          source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/macOS-Light.jpg"
                           fillMode: Image.PreserveAspectCrop
                           opacity: 0.85
                         }
@@ -1097,7 +1097,7 @@ ShellRoot {
                         // Dark Desktop Preview
                         Image {
                           anchors.fill: parent
-                          source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/macOS-Tahoe-Dark.jpg"
+                          source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/macOS-Dark.jpg"
                           fillMode: Image.PreserveAspectCrop
                           opacity: 0.85
                         }
@@ -1208,10 +1208,8 @@ ShellRoot {
                       columnSpacing: 10
 
                       property var presets: [
-                        { id: "mac-dark", name: "macOS Tahoe (Dark)", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac" },
-                        { id: "mac-light", name: "macOS Tahoe (Light)", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-light" },
-                        { id: "mac-sequoia-dark", name: "macOS Sequoia (Dark)", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-sequoia" },
-                        { id: "mac-sequoia-light", name: "macOS Sequoia (Light)", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-sequoia-light" },
+                        { id: "mac-dark", name: "macOS (Dark)", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac" },
+                        { id: "mac-light", name: "macOS (Light)", icon: "apple-logo.svg", isWin: false, cmd: "omarchy-undercover -mac-light" },
                         { id: "win11-dark", name: "Windows 11 (Dark)", icon: "start.svg", isWin: true, cmd: "omarchy-undercover -w11" },
                         { id: "win11-light", name: "Windows 11 (Light)", icon: "start.svg", isWin: true, cmd: "omarchy-undercover -w11-light" },
                         { id: "omarchy", name: "Omarchy Default", icon: "disguise.svg", isWin: false, cmd: "omarchy-undercover --disable" }
@@ -1689,7 +1687,7 @@ ShellRoot {
                       ColumnLayout {
                         spacing: 2
                         Text {
-                          text: "macOS Sequoia Keyboard Shortcuts"
+                          text: "macOS Keyboard Shortcuts"
                           font.family: "SF Pro Text, -apple-system, sans-serif"
                           font.pixelSize: 12
                           font.weight: Font.DemiBold
@@ -2061,19 +2059,11 @@ ShellRoot {
                   columnSpacing: 14
 
                   property var walls: [
-                    { name: "macOS Tahoe Dark", file: "macOS-Tahoe-Dark.jpg" },
-                    { name: "macOS Tahoe Light", file: "macOS-Tahoe-Light.jpg" },
-                    { name: "macOS Sequoia Dark", file: "macOS-Sequoia-Dark.jpg" },
-                    { name: "macOS Sequoia Light", file: "macOS-Sequoia-Light.jpg" },
-                    { name: "macOS Sonoma Dark", file: "Sonoma-dark.jpg" },
-                    { name: "macOS Sonoma Light", file: "Sonoma-light.jpg" },
-                    { name: "macOS Ventura Dark", file: "Ventura-dark.jpg" },
-                    { name: "macOS Monterey", file: "Monterey-dark.jpg" },
-                    { name: "macOS Big Sur", file: "WhiteSur-dark.jpg" },
+                    { name: "macOS Dark", file: "macOS-Dark.jpg" },
+                    { name: "macOS Light", file: "macOS-Light.jpg" },
                     { name: "Windows 11 Bloom Dark", file: "win11_bloom_dark.jpg" },
                     { name: "Windows 11 Bloom Light", file: "win11_bloom_light.jpg" },
-                    { name: "iOS 18 Beams Dark", file: "ios18_dark.jpg" },
-                    { name: "iOS 18 Beams Light", file: "ios18_light.jpg" }
+                    { name: "Windows 11 Flow Dark", file: "win11_flow_dark.jpg" }
                   ]
 
                   Repeater {
@@ -2201,7 +2191,7 @@ ShellRoot {
                   // High-Res Poster Backdrop Fallback
                   Image {
                     anchors.fill: parent
-                    source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/macOS-Tahoe-Dark.jpg"
+                    source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/macOS-Dark.jpg"
                     fillMode: Image.PreserveAspectCrop
                     visible: settingsWin.screensaverActiveVideo === "" || previewPlayer.playbackState !== MediaPlayer.PlayingState
                     opacity: (settingsWin.screensaverActiveVideo === "") ? 1.0 : 0.75
@@ -2339,7 +2329,7 @@ ShellRoot {
                           cursorShape: Qt.PointingHandCursor
                           onClicked: {
                             previewPlayer.pause()
-                            settingsWin.runCmd("qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service previewScreensaver 2>/dev/null || qs ipc call omarchy-undercover-service previewScreensaver 2>/dev/null || " + settingsWin.pluginDir + "/scripts/omarchy-mac-screensaver --preview")
+                            settingsWin.runCmd(settingsWin.pluginDir + "/scripts/omarchy-mac-screensaver --preview")
                           }
                         }
                       }
@@ -2365,7 +2355,7 @@ ShellRoot {
                           cursorShape: Qt.PointingHandCursor
                           onClicked: {
                             previewPlayer.pause()
-                            settingsWin.runCmd("qs -p /usr/share/omarchy/shell ipc call omarchy-undercover-service previewLockscreen 2>/dev/null || qs ipc call omarchy-undercover-service previewLockscreen 2>/dev/null || " + settingsWin.pluginDir + "/scripts/omarchy-mac-screensaver --preview-lock")
+                            settingsWin.runCmd(settingsWin.pluginDir + "/scripts/omarchy-mac-screensaver --preview-lock")
                           }
                         }
                       }
@@ -2759,7 +2749,7 @@ ShellRoot {
 
                             Image {
                               anchors.fill: parent
-                              source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/" + (modelData.thumbnail || "Sonoma-dark.jpg")
+                              source: "file://" + settingsWin.pluginDir + "/assets/wallpapers/" + (modelData.thumbnail || "macOS-Dark.jpg")
                               fillMode: Image.PreserveAspectCrop
                               asynchronous: true
                               smooth: true
@@ -4370,14 +4360,14 @@ ShellRoot {
                   rowSpacing: 12
                   columnSpacing: 12
 
-                  // macOS Tahoe Dark (Flagship Default)
+                  // macOS Dark
                   Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.max(74, dCardRow1.implicitHeight + 28)
                     radius: 8
                     color: settingsWin.cardBg
-                    border.color: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac-tahoe-dark") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac-tahoe-dark") ? 2 : 1
+                    border.color: (settingsWin.currentDisguise === "mac-dark") ? settingsWin.accentColor : settingsWin.cardBorder
+                    border.width: (settingsWin.currentDisguise === "mac-dark") ? 2 : 1
 
                     RowLayout {
                       id: dCardRow1
@@ -4392,8 +4382,8 @@ ShellRoot {
                       }
                       ColumnLayout {
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Tahoe (Dark)" + ((settingsWin.currentDisguise === "mac-dark" || settingsWin.currentDisguise === "mac-tahoe-dark") ? " — Active" : ""); font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 12; font.bold: true; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Alpine vista, frosted glass menu bar, Stage Manager & SF Pro fonts"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 10; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "macOS (Dark)" + ((settingsWin.currentDisguise === "mac-dark") ? " — Active" : ""); font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 12; font.bold: true; color: settingsWin.textPrimary; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "Frosted glass menu bar, Stage Manager, dynamic dock & SF Pro fonts"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 10; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
                       }
                     }
                     MouseArea {
@@ -4403,14 +4393,14 @@ ShellRoot {
                     }
                   }
 
-                  // macOS Tahoe Light
+                  // macOS Light
                   Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.max(74, dCardRow2.implicitHeight + 28)
                     radius: 8
                     color: settingsWin.cardBg
-                    border.color: (settingsWin.currentDisguise === "mac-light" || settingsWin.currentDisguise === "mac-tahoe-light") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-light" || settingsWin.currentDisguise === "mac-tahoe-light") ? 2 : 1
+                    border.color: (settingsWin.currentDisguise === "mac-light") ? settingsWin.accentColor : settingsWin.cardBorder
+                    border.width: (settingsWin.currentDisguise === "mac-light") ? 2 : 1
 
                     RowLayout {
                       id: dCardRow2
@@ -4425,80 +4415,14 @@ ShellRoot {
                       }
                       ColumnLayout {
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Tahoe (Light)" + ((settingsWin.currentDisguise === "mac-light" || settingsWin.currentDisguise === "mac-tahoe-light") ? " — Active" : ""); font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 12; font.bold: true; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Solar alpine glass menu bar, high vibrancy dock & Stage Manager"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 10; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "macOS (Light)" + ((settingsWin.currentDisguise === "mac-light") ? " — Active" : ""); font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 12; font.bold: true; color: settingsWin.textPrimary; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "Light frosted glass menu bar, high-vibrancy dock & Stage Manager"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 10; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
                       }
                     }
                     MouseArea {
                       anchors.fill: parent
                       cursorShape: Qt.PointingHandCursor
                       onClicked: settingsWin.runCmd("omarchy-undercover -mac-light")
-                    }
-                  }
-
-                  // macOS Sequoia Dark
-                  Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: Math.max(74, dCardRow3.implicitHeight + 28)
-                    radius: 8
-                    color: settingsWin.cardBg
-                    border.color: (settingsWin.currentDisguise === "mac-sequoia-dark" || settingsWin.currentDisguise === "mac-sequoia") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-sequoia-dark" || settingsWin.currentDisguise === "mac-sequoia") ? 2 : 1
-
-                    RowLayout {
-                      id: dCardRow3
-                      anchors.fill: parent
-                      anchors.margins: 14
-                      spacing: 12
-                      Image {
-                        Layout.preferredWidth: 24; Layout.preferredHeight: 24
-                        width: 24; height: 24
-                        source: "file://" + settingsWin.pluginDir + "/assets/icons/apple-logo.svg"
-                        fillMode: Image.PreserveAspectFit
-                      }
-                      ColumnLayout {
-                        Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Sequoia (Dark)" + ((settingsWin.currentDisguise === "mac-sequoia-dark" || settingsWin.currentDisguise === "mac-sequoia") ? " — Active" : ""); font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 12; font.bold: true; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Classic Sequoia dark redwood theme, menu bar & dynamic dock"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 10; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
-                      }
-                    }
-                    MouseArea {
-                      anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: settingsWin.runCmd("omarchy-undercover -mac-sequoia")
-                    }
-                  }
-
-                  // macOS Sequoia Light
-                  Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: Math.max(74, dCardRow4.implicitHeight + 28)
-                    radius: 8
-                    color: settingsWin.cardBg
-                    border.color: (settingsWin.currentDisguise === "mac-sequoia-light") ? settingsWin.accentColor : settingsWin.cardBorder
-                    border.width: (settingsWin.currentDisguise === "mac-sequoia-light") ? 2 : 1
-
-                    RowLayout {
-                      id: dCardRow4
-                      anchors.fill: parent
-                      anchors.margins: 14
-                      spacing: 12
-                      Image {
-                        Layout.preferredWidth: 24; Layout.preferredHeight: 24
-                        width: 24; height: 24
-                        source: "file://" + settingsWin.pluginDir + "/assets/icons/apple-logo.svg"
-                        fillMode: Image.PreserveAspectFit
-                      }
-                      ColumnLayout {
-                        Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: "macOS Sequoia (Light)" + (settingsWin.currentDisguise === "mac-sequoia-light" ? " — Active" : ""); font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 12; font.bold: true; color: settingsWin.textPrimary; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: "Classic Sequoia solar redwood light glass theme"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 10; color: settingsWin.textSecondary; wrapMode: Text.WordWrap; elide: Text.ElideRight }
-                      }
-                    }
-                    MouseArea {
-                      anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: settingsWin.runCmd("omarchy-undercover -mac-sequoia-light")
                     }
                   }
 
@@ -4638,7 +4562,7 @@ ShellRoot {
                       }
                       ColumnLayout {
                         spacing: 2
-                        Text { text: "macOS Sequoia"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 16; font.bold: true; color: settingsWin.textPrimary }
+                        Text { text: "macOS"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 16; font.bold: true; color: settingsWin.textPrimary }
                         Text { text: "Version 15.1 (Omarchy Undercover Camouflage)"; font.family: "SF Pro Text, -apple-system, sans-serif"; font.pixelSize: 11; color: settingsWin.textSecondary }
                       }
                     }

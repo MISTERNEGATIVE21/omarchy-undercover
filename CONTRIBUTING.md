@@ -39,7 +39,7 @@ Before creating a bug report, please check existing [GitHub Issues](https://gith
 
 When filing a bug report, please use the [Bug Report template](.github/ISSUE_TEMPLATE/bug_report.md) and include:
 - A clear, descriptive title.
-- The disguise mode active when the bug occurred (e.g., macOS Tahoe, macOS Sequoia, Windows 11 Fluent).
+- The disguise mode active when the bug occurred (e.g., macOS, Windows 11 Fluent).
 - Environment details (`hyprctl version`, `omarchy-shell --version` or Quickshell version, Linux kernel).
 - Exact steps to reproduce the issue.
 - Expected vs. actual behavior.

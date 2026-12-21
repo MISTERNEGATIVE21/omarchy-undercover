@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# End-to-End Integration Test Suite for macOS Tahoe & Stage Manager (v7.0.0)
+# End-to-End Integration Test Suite for macOS & Stage Manager
 # ==============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-echo "=== 1. Testing macOS Tahoe Wallpapers, Themes & Icon Assets ==="
+echo "=== 1. Testing macOS Wallpapers, Themes & Icon Assets ==="
 python3 "$REPO_ROOT/tests/test_tahoe_assets.py"
 
 echo "=== 2. Testing macOS Stage Manager CLI Subsystem ==="

@@ -3,7 +3,7 @@
 Omarchy Undercover Control Center & System Transformation Suite (v3.0.0)
 Features:
 - Animated 5-Second Evaporating Splash Screen with instant interactive key/click override
-- 4-Mode macOS Sequoia & Windows 11 Fluent desktop transformations
+- 4-Mode macOS & Windows 11 Fluent desktop transformations
 - Real-time Hardware Radio & Audio/Brightness Controls
 - 6K/4K Official Wallpapers Gallery with 1-click live dispatcher
 - Hyprland Glassmorphism, Blur & Drop-Shadow Tuning Sliders
@@ -65,19 +65,11 @@ WALLPAPER_DIR = PLUGIN_DIR / "assets" / "wallpapers" if (PLUGIN_DIR / "assets" /
 ICON_PATH = PLUGIN_DIR / "assets" / "icons" / "omarchy-undercover" / "scalable" / "apps" / "omarchy-undercover.svg"
 
 WALLPAPERS = [
-    ("macOS-Tahoe-Dark.jpg", "macOS Tahoe Dark (4K)", "mac"),
-    ("macOS-Tahoe-Light.jpg", "macOS Tahoe Light (4K)", "mac"),
-    ("macOS-Sequoia-Dark.jpg", "macOS Sequoia Dark (6K)", "mac"),
-    ("macOS-Sequoia-Light.jpg", "macOS Sequoia Light (6K)", "mac"),
-    ("Sonoma-dark.jpg", "macOS Sonoma Dark (4K)", "mac"),
-    ("Sonoma-light.jpg", "macOS Sonoma Light (4K)", "mac"),
-    ("Ventura-dark.jpg", "macOS Ventura Dark (4K)", "mac"),
-    ("Ventura-light.jpg", "macOS Ventura Light (4K)", "mac"),
+    ("macOS-Dark.jpg", "macOS Dark (4K)", "mac"),
+    ("macOS-Light.jpg", "macOS Light (4K)", "mac"),
     ("win11_bloom_dark.jpg", "Windows 11 Bloom Dark (6K)", "win"),
     ("win11_bloom_light.jpg", "Windows 11 Bloom Light (6K)", "win"),
     ("win11_flow_dark.jpg", "Windows 11 Flow Dark (4K)", "win"),
-    ("ios18_dark.jpg", "iOS 18 Dark Beams (4K)", "ios"),
-    ("ios18_light.jpg", "iOS 18 Light Beams (4K)", "ios"),
 ]
 
 def find_cli():
@@ -108,7 +100,7 @@ def read_defaults_json():
             pass
     return {
         "browser": "microsoft-edge",
-        "file_manager": "flea",
+        "file_manager": "folio",
         "terminal": "kitty",
         "editor": "antigravity-ide",
         "media": "spotify",
@@ -170,7 +162,7 @@ def detect_installed_apps(category):
             ("epiphany", "GNOME Web (Epiphany)", "org.gnome.Epiphany.desktop"),
         ],
         "file_manager": [
-            ("flea", "Flea File Manager (QuickShell)", "com.thisisgm.flea.desktop"),
+            ("folio", "Folio (Omarchy Files)", "folio.desktop"),
             ("nautilus", "GNOME Files (Nautilus)", "org.gnome.Nautilus.desktop"),
             ("thunar", "Thunar File Manager", "thunar.desktop"),
             ("dolphin", "KDE Dolphin", "org.kde.dolphin.desktop"),
@@ -454,10 +446,8 @@ class SplashScreenWindow(Gtk.Window):
         # 3. Active Mode Badge
         curr_state = read_state()
         state_names = {
-            "mac-dark": "🏔️ Apple macOS Tahoe (Dark)",
-            "mac-light": "☀️ Apple macOS Tahoe (Light)",
-            "mac-sequoia-dark": "🍏 Apple macOS Sequoia (Dark)",
-            "mac-sequoia-light": "🌅 Apple macOS Sequoia (Light)",
+            "mac-dark": "🍏 Apple macOS (Dark)",
+            "mac-light": "☀️ Apple macOS (Light)",
             "win11-dark": "🪟 Windows 11 Fluent (Dark)",
             "win11-light": "🌅 Windows 11 Fluent (Light)",
         }
@@ -618,10 +608,8 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
 
         prev_theme = get_previous_theme_name()
         presets = [
-            ("mac-dark", "-mac", "🏔️ Apple macOS Tahoe (Dark)", "Flagship macOS Tahoe alpine vista, frosted menu bar, Stage Manager, dynamic dock & SF Pro fonts."),
-            ("mac-light", "-mac-light", "☀️ Apple macOS Tahoe (Light)", "Solar light alpine glass theme with high-vibrancy dock and Stage Manager."),
-            ("mac-sequoia-dark", "-mac-sequoia", "🍏 Apple macOS Sequoia (Dark)", "Classic macOS Sequoia frosted dark menu bar, dock & redwood aesthetics."),
-            ("mac-sequoia-light", "-mac-sequoia-light", "🌅 Apple macOS Sequoia (Light)", "Classic macOS Sequoia solar redwood light theme."),
+            ("mac-dark", "-mac", "🍏 Apple macOS (Dark)", "Latest macOS wallpaper, frosted menu bar, Stage Manager, dynamic dock & SF Pro fonts."),
+            ("mac-light", "-mac-light", "☀️ Apple macOS (Light)", "Latest macOS light wallpaper, high-vibrancy dock and Stage Manager."),
             ("win11-dark", "-w11", "🪟 Windows 11 Fluent (Dark)", "Centered Mica acrylic taskbar, Start menu, Action Center & Segoe UI fonts."),
             ("win11-light", "-w11-light", "🌅 Windows 11 Fluent (Light)", "Fluent Light taskbar, Bloom light background & bright Mica accents."),
             ("omarchy", "--disable", "🐧 Original Omarchy Desktop", f"Restore default Omarchy status bar layout, GTK styling, and desktop theme (Theme: {prev_theme})."),
@@ -753,9 +741,9 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
         page.set_title("Dock & Taskbar")
         page.set_icon_name("user-desktop-symbolic")
 
-        # 1. macOS Sequoia Dock Preferences
+        # 1. macOS Dock Preferences
         group_mac = Adw.PreferencesGroup(
-            title="macOS Sequoia Dock Options",
+            title="macOS Dock Options",
             description="Customize floating dock magnification, size, position, and running apps."
         )
 
@@ -813,9 +801,9 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
 
         # Dock Style (Floating vs Bottom-Attached)
         curr_dock_style = read_setting("DOCK_STYLE", "floating")
-        row_dock_style = Adw.ComboRow(title="Dock Layout Style", subtitle="Choose between macOS Sequoia floating glass or screen-bottom attached")
+        row_dock_style = Adw.ComboRow(title="Dock Layout Style", subtitle="Choose between macOS floating glass or screen-bottom attached")
         model_dock_style = Gtk.StringList()
-        model_dock_style.append("Floating (Sequoia Frosted Glass)")
+        model_dock_style.append("Floating (Frosted Glass)")
         model_dock_style.append("Attached to Bottom Screen Edge")
         row_dock_style.set_model(model_dock_style)
         row_dock_style.set_selected(0 if curr_dock_style == "floating" else 1)
@@ -1038,7 +1026,7 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
         win_pin_items = [
             ("antigravity", "Antigravity IDE", "Show Antigravity IDE / Code editor on taskbar"),
             ("browser", "Microsoft Edge", "Show Microsoft Edge / Web Browser on taskbar"),
-            ("explorer", "File Explorer", "Show File Explorer / Flea on taskbar"),
+            ("explorer", "File Explorer", "Show File Explorer / Folio on taskbar"),
             ("terminal", "Terminal Console", "Show Terminal emulator on taskbar"),
             ("notepad", "Notepad Text Editor", "Show Notepad / Omawrite text editor on taskbar"),
             ("settings", "Windows Settings", "Show Settings control center on taskbar"),
@@ -1055,9 +1043,9 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
 
         page.add(group_win_pins)
 
-        # 5. macOS Sequoia Dock Pinned Apps Manager
+        # 5. macOS Dock Pinned Apps Manager
         group_mac_pins = Adw.PreferencesGroup(
-            title="macOS Sequoia Dock Pinned Applications",
+            title="macOS Dock Pinned Applications",
             description="Select which application shortcuts appear on the macOS dock."
         )
         mac_pins = defaults_data.get("mac_pins", {})
@@ -1152,7 +1140,7 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
         # Master toggle group
         group_master = Adw.PreferencesGroup(
             title="Desktop Shortcut Controls",
-            description="Enable or customize platform-native keyboard shortcuts for Windows 11 and macOS Sequoia modes."
+            description="Enable or customize platform-native keyboard shortcuts for Windows 11 and macOS modes."
         )
 
         row_enable = Adw.SwitchRow(
@@ -1246,7 +1234,7 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
 
         win_bindings = [
             ("BIND_WIN_START", "SUPER + ALT + SPACE", "Start Menu (Combo)", "Open Windows 11 Start Menu (Super+Alt+Space preserves Omarchy Super+Space)"),
-            ("BIND_WIN_EXPLORER", "SUPER + E", "File Explorer", "Open Flea file manager in Windows 11 preset"),
+            ("BIND_WIN_EXPLORER", "SUPER + E", "File Explorer", "Open Folio file manager in Windows 11 preset"),
             ("BIND_WIN_TASKVIEW", "SUPER + TAB", "Task View", "Open window switcher and virtual desktops"),
             ("BIND_WIN_ACTIONCENTER", "SUPER + A", "Quick Settings / Action Center", "Open volume, brightness, Wi-Fi, and Bluetooth"),
             ("BIND_WIN_NOTIFICATIONS", "SUPER + N", "Notification Center & Calendar", "Open notification center and calendar flyout"),
@@ -1322,9 +1310,9 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
         group_win.add(row_reset_win)
         page.add(group_win)
 
-        # macOS Sequoia Shortcuts Group
+        # macOS Shortcuts Group
         group_mac = Adw.PreferencesGroup(
-            title="🍏 Apple macOS Sequoia Shortcuts",
+            title="🍏 Apple macOS Shortcuts",
             description="Customize shortcuts for macOS mode. (Cmd key corresponds to Super on standard PC keyboards)."
         )
 
@@ -1333,16 +1321,16 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
             ("BIND_MAC_MISSIONCONTROL", "SUPER + TAB", "Mission Control (Cmd+Tab)", "macOS window switcher and overview"),
             ("BIND_MAC_WIDGETS", "SUPER + N", "Notification Center & Widgets", "Open macOS slide-out widgets and notifications"),
             ("BIND_MAC_SETTINGS", "SUPER + COMMA", "System Settings (Cmd+,)", "Open macOS System Settings"),
-            ("BIND_MAC_FINDER", "SUPER + E", "Finder (File Manager)", "Open Flea file manager in macOS preset"),
+            ("BIND_MAC_FINDER", "SUPER + E", "Finder (File Manager)", "Open Folio file manager in macOS preset"),
             ("BIND_MAC_MINIMIZE", "SUPER + M", "Minimize Window (Cmd+M)", "Minimize active application to dock"),
             ("BIND_MAC_DESKTOP", "SUPER + D", "Show Desktop", "Reveal desktop by pushing active windows aside"),
             ("BIND_MAC_CLOSE", "SUPER + Q", "Quit Window (Cmd+Q)", "Quit or close the active window"),
             ("BIND_MAC_LOCK", "SUPER + CTRL + Q", "Lock Screen (Ctrl+Cmd+Q)", "Lock session immediately"),
-            ("BIND_MAC_SNAP_LEFT", "SUPER + CTRL + LEFT", "Tile Window Left", "macOS Sequoia tile window to left half"),
-            ("BIND_MAC_SNAP_RIGHT", "SUPER + CTRL + RIGHT", "Tile Window Right", "macOS Sequoia tile window to right half"),
-            ("BIND_MAC_SNAP_UP", "SUPER + CTRL + UP", "Zoom / Maximize Window", "macOS Sequoia maximize window"),
-            ("BIND_MAC_SNAP_DOWN", "SUPER + CTRL + DOWN", "Restore Window", "macOS Sequoia restore window to original size"),
-            ("BIND_MAC_SNAP_MENU", "SUPER + CTRL + SPACE", "Tiling & Snap Menu", "Open macOS Sequoia window tiling presets menu"),
+            ("BIND_MAC_SNAP_LEFT", "SUPER + CTRL + LEFT", "Tile Window Left", "macOS tile window to left half"),
+            ("BIND_MAC_SNAP_RIGHT", "SUPER + CTRL + RIGHT", "Tile Window Right", "macOS tile window to right half"),
+            ("BIND_MAC_SNAP_UP", "SUPER + CTRL + UP", "Zoom / Maximize Window", "macOS maximize window"),
+            ("BIND_MAC_SNAP_DOWN", "SUPER + CTRL + DOWN", "Restore Window", "macOS restore window to original size"),
+            ("BIND_MAC_SNAP_MENU", "SUPER + CTRL + SPACE", "Tiling & Snap Menu", "Open macOS window tiling presets menu"),
         ]
 
         mac_rows = {}
@@ -1386,7 +1374,7 @@ class UndercoverAppWindow(Adw.ApplicationWindow):
 
         # Reset All Mac Shortcuts Row
         row_reset_mac = Adw.ActionRow(
-            title="Reset All macOS Sequoia Shortcuts",
+            title="Reset All macOS Shortcuts",
             subtitle="Restore all macOS keybindings to factory defaults"
         )
         btn_reset_all_mac = Gtk.Button(label="Reset macOS Shortcuts")

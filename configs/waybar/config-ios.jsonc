@@ -34,7 +34,7 @@
     "custom/finder-title": {
       "format": "Finder",
       "tooltip": "macOS Finder",
-      "on-click": "flea"
+      "on-click": "omarchy-undercover-filemanager"
     },
     "custom/menu-file": { "format": "File", "tooltip": false },
     "custom/menu-edit": { "format": "Edit", "tooltip": false },
@@ -96,7 +96,7 @@
     "custom/dock-finder": {
       "format": "󰀶",
       "tooltip": "Finder",
-      "on-click": "flea"
+      "on-click": "omarchy-undercover-filemanager"
     },
     "custom/dock-launchpad": {
       "format": "󰀻",

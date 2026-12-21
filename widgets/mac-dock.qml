@@ -420,7 +420,7 @@ Panel {
     if (lowerCls.indexOf("antigravity") !== -1 || lowerInit.indexOf("antigravity") !== -1) {
       return "file://" + dockWindow.iconBasePath + "antigravity-ide.svg"
     }
-    if (lowerCls.indexOf("flea") !== -1 || lowerInit.indexOf("flea") !== -1 || lowerCls.indexOf("nautilus") !== -1 || lowerCls.indexOf("thunar") !== -1 || lowerCls.indexOf("dolphin") !== -1 || lowerCls.indexOf("nemo") !== -1 || lowerCls.indexOf("pcmanfm") !== -1) {
+    if (lowerCls.indexOf("folio") !== -1 || lowerInit.indexOf("folio") !== -1 || lowerCls.indexOf("nautilus") !== -1 || lowerCls.indexOf("thunar") !== -1 || lowerCls.indexOf("dolphin") !== -1 || lowerCls.indexOf("nemo") !== -1 || lowerCls.indexOf("pcmanfm") !== -1) {
       return "file://" + dockWindow.iconBasePath + "finder.svg"
     }
     if (lowerCls.indexOf("terminal") !== -1 || lowerCls.indexOf("kitty") !== -1 || lowerCls.indexOf("alacritty") !== -1 || lowerCls.indexOf("foot") !== -1 || lowerCls.indexOf("ghostty") !== -1) {
@@ -543,7 +543,7 @@ Panel {
   }
 
   property var primaryDockApps: [
-    { id: "finder", name: "Finder", icon: "finder.svg", exec: "omarchy-undercover-filemanager ~ || flea", matchers: ["flea", "nautilus", "thunar", "dolphin", "nemo", "pcmanfm", "files", "org.gnome.nautilus"] },
+    { id: "finder", name: "Finder", icon: "finder.svg", exec: "omarchy-undercover-filemanager ~ || folio", matchers: ["folio", "nautilus", "thunar", "dolphin", "nemo", "pcmanfm", "files", "org.gnome.nautilus"] },
     { id: "launchpad", name: "Launchpad", icon: "launchpad.svg", exec: "omarchy-undercover-launcher", matchers: [] },
     { id: "safari", name: "Safari", icon: "safari.svg", exec: "omarchy-browser", matchers: ["safari", "epiphany", "org.gnome.Epiphany"] },
     { id: "messages", name: "Messages", icon: "messages.svg", exec: "telegram-desktop || discord || signal-desktop || vesktop", matchers: ["telegram", "im.riot.Riot"] },
@@ -674,7 +674,7 @@ Panel {
     }
   }
 
-  // Sequoia Frosted Glass Dock Pill
+  // macOS Frosted Glass Dock Pill
   Rectangle {
     id: dockCard
     anchors.horizontalCenter: parent.horizontalCenter
@@ -695,7 +695,7 @@ Panel {
     implicitHeight: dockWindow.effectiveIconSize + Math.round(16 * dockWindow.responsiveScale)
     radius: Math.round(18 * dockWindow.responsiveScale)
 
-    // Authentic Sequoia Glassmorphism
+    // Authentic Glassmorphism
     color: dockWindow.isLight ? Qt.rgba(0.98, 0.98, 1.0, dockWindow.dockTransparency / 100.0) : Qt.rgba(0.12, 0.12, 0.16, dockWindow.dockTransparency / 100.0)
     border.color: dockWindow.isLight ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.22)
     border.width: 1
@@ -935,7 +935,7 @@ Panel {
 
         function launch() {
           bounce()
-          dockWindow.runCmd("omarchy-undercover-filemanager trash:/// || flea trash:/// || thunar trash:/// || pcmanfm trash:/// || dolphin trash:///")
+          dockWindow.runCmd("omarchy-undercover-filemanager trash:/// || folio trash:/// || thunar trash:/// || pcmanfm trash:/// || dolphin trash:///")
         }
 
         SequentialAnimation {

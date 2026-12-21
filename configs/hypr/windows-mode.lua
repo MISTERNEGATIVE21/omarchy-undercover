@@ -242,7 +242,7 @@ hl.window_rule({
 
 -- File Explorer / File Manager window rules
 hl.window_rule({
-  match = { class = "(com.thisisgm.flea|flea|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)" },
+  match = { class = "(folio|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)" },
   float = true,
   center = true,
   size = { 1080, 680 },
@@ -250,7 +250,7 @@ hl.window_rule({
 })
 
 if o and o.window then
-  o.window({ class = "^(com.thisisgm.flea|flea|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)$" }, {
+  o.window({ class = "^(folio|org.gnome.Nautilus|thunar|org.kde.dolphin|nemo|pcmanfm)$" }, {
     float = true,
     center = true,
     size = { 1080, 680 },

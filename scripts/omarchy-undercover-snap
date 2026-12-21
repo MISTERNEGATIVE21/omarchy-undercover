@@ -2,7 +2,7 @@
 # =============================================================================
 # Omarchy Undercover - Intelligent Window Snapping & Tiling Controller
 # High-performance Wayland window tiling and snapping helper for Hyprland
-# Supports macOS Sequoia Tiling & Windows 11 Snap Assist
+# Supports macOS Tiling & Windows 11 Snap Assist
 # License: GPL-3.0-or-later
 #
 # omarchy:summary=Intelligent window snapping and tiling controller for Hyprland
@@ -152,7 +152,7 @@ case "$ACTION" in
         title="🪟 Windows 11 Snap Layouts"
         theme_flag=""
         if [[ "$current_state" == "mac" ]]; then
-            title="🍏 macOS Sequoia Window Tiling"
+            title="🍏 macOS Window Tiling"
             if [[ -f "$HOME/.config/rofi/mac.rasi" ]]; then
                 theme_flag="-theme $HOME/.config/rofi/mac.rasi"
             fi

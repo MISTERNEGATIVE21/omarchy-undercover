@@ -24,8 +24,6 @@ Panel {
     return homeDir + "/.config/omarchy/plugins/omarchy-undercover";
   }
   readonly property string currentMode: widget ? widget.currentMode : "mac"
-  readonly property string macFlavor: (widget && widget.macFlavor) ? widget.macFlavor : "tahoe"
-  readonly property string macFlavorLabel: macFlavor === "sequoia" ? "macOS Sequoia" : "macOS Tahoe"
   readonly property string activeState: widget ? widget.activeState : "mac-dark"
   readonly property bool isAutohide: widget ? widget.isAutohide : false
   readonly property bool isTransparent: widget ? widget.isTransparent : true
@@ -109,7 +107,7 @@ Panel {
 
               Text {
                 Layout.fillWidth: true
-                text: "Active: " + (root.currentMode === "mac" ? root.macFlavorLabel + " (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : (root.currentMode === "win11" ? "Windows 11 Fluent (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : "Default Omarchy (Pre-Flight)"))
+                text: "Active: " + (root.currentMode === "mac" ? "macOS (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : (root.currentMode === "win11" ? "Windows 11 Fluent (" + (root.activeState.indexOf("light") !== -1 ? "Light" : "Dark") + ")" : "Default Omarchy (Pre-Flight)"))
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
                 color: Commons.Color.muted
@@ -228,7 +226,7 @@ Panel {
                   spacing: 6
                   Text {
                     Layout.fillWidth: true
-                    text: "Apple macOS Tahoe"
+                    text: "Apple macOS"
                     font.family: "SF Pro Text, -apple-system, sans-serif"
                     font.pixelSize: Style.font.caption + 1
                     font.bold: true
@@ -523,20 +521,20 @@ Panel {
             Button {
               Layout.fillWidth: true
               bordered: true
-              text: "Tahoe"
-              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'macOS-Tahoe-Dark.jpg'")
+              text: "macOS"
+              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'macOS-Dark.jpg'")
             }
             Button {
               Layout.fillWidth: true
               bordered: true
-              text: "Sequoia"
-              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'macOS-Sequoia-Dark.jpg'")
+              text: "macOS Light"
+              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'macOS-Light.jpg'")
             }
             Button {
               Layout.fillWidth: true
               bordered: true
-              text: "Sonoma"
-              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'Sonoma-dark.jpg'")
+              text: "Win 11 Light"
+              onClicked: root.runCmd("omarchy-undercover-wallpaper -s 'win11_bloom_light.jpg'")
             }
             Button {
               Layout.fillWidth: true

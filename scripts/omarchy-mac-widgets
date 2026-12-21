@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 🍏 macOS Sequoia Native Quickshell Notification Center & Widgets Dispatcher
+# 🍏 macOS Native Quickshell Notification Center & Widgets Dispatcher
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,6 +34,7 @@ if pgrep -f "quickshell.*mac-widgets" >/dev/null; then
 fi
 
 if command -v quickshell >/dev/null 2>&1 && [[ -d "$QS_SRC" ]]; then
+    pkill -f "quickshell.*mac-(controlcenter|wifi|bluetooth|sound)" 2>/dev/null || true
     exec quickshell -p "$QS_SRC"
 else
     exec python3 "${SCRIPT_DIR}/omarchy-mac-widgets-gtk" "$@"

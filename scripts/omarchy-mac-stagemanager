@@ -3,7 +3,7 @@
 # 🍏 macOS Stage Manager / Task Viewer Dispatcher
 #
 # Controls the native macOS Stage Manager overlay and window organizer
-# for Omarchy Undercover (Tahoe & Sequoia Camouflage modes).
+# for Omarchy Undercover (macOS Camouflage modes).
 # =============================================================================
 
 set -euo pipefail

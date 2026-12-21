@@ -10,7 +10,7 @@
 
 ![Omarchy Undercover Preview](preview.png)
 
-A complete, non-destructive desktop camouflage suite for [Omarchy](https://omarchy.org) Hyprland. Switch cleanly between **Apple macOS Tahoe** (or Sequoia), **Windows 11 Fluent**, and your exact **Omarchy** desktop on demand—without losing custom plugins, bar positions, or compositor config.
+A complete, non-destructive desktop camouflage suite for [Omarchy](https://omarchy.org) Hyprland. Switch cleanly between **Apple macOS**, **Windows 11 Fluent**, and your exact **Omarchy** desktop on demand—without losing custom plugins, bar positions, or compositor config.
 
 ---
 
@@ -19,7 +19,7 @@ A complete, non-destructive desktop camouflage suite for [Omarchy](https://omarc
 - **Omarchy 4.5 / 4.6+ (Qt 6.12) Ready** — Uses `import qs.Commons as Commons` and qualified `Commons.Color.*` across the plugin and macOS bar widgets so nothing collides with Qt 6.12's `QtQuick.Color`.
 - **Non-Destructive Round-Trips** — Snapshots `~/.config/omarchy/shell.json` to `${XDG_STATE_HOME}/omarchy/undercover/previous_shell.json` on every switch away from Omarchy (never overwritten while disguised). Restoring preserves third-party plugins, `disabledPlugins`, bar transparency/position, and keeps `omarchy-undercover` enabled right where you placed it.
 - **Reliable Apple macOS Dock** — Native Quickshell floating dock with responsive scaling, magnification, active indicators, fullscreen hiding, and explicit `FileView` fallback loading so stale plugin-directory state never quits or overrides the dock.
-- **Apple macOS Tahoe (Default) & Sequoia** — Frosted top menu bar, global app menu, Control Center, Stage Manager with live `ScreencopyView` thumbnails, Spotlight, Hidden Bar, and Apple Aerial looping video screen savers.
+- **Apple macOS Mode** — Latest official Apple macOS light & dark wallpapers, frosted top menu bar, global app menu, Control Center, Stage Manager with live `ScreencopyView` thumbnails, Spotlight, Hidden Bar, and Apple Aerial looping video screen savers.
 - **Windows 11 Fluent** — Centered Mica taskbar (or transparent glass preset), Start menu, Action Center, Task View, Snap Assist, live weather flyout, and Segoe UI styling.
 - **Stock Dock & Lock Safety** — Hides `omarchy.dock` while disguised and restores its previous enabled/disabled state on return. `omarchy.lock` and `omarchy.idle` always remain active as the compositor security boundary.
 - **Reload-Loop Free & XDG Isolated** — Runtime state and user config live outside the watched plugin directory (`${XDG_STATE_HOME}/omarchy/undercover/` and `${XDG_CONFIG_HOME}/omarchy-undercover/`), with direct Hyprland Lua dispatch (`hl.dsp.focus`) for zero idle daemon overhead.
@@ -91,10 +91,8 @@ omarchy-undercover --bar-position <left|middle|right>
 ### CLI
 
 ```bash
-omarchy-undercover -mac                # Apple macOS Tahoe (Dark)
-omarchy-undercover -mac-light          # Apple macOS Tahoe (Light)
-omarchy-undercover -mac-sequoia        # Apple macOS Sequoia (Dark)
-omarchy-undercover -mac-sequoia-light  # Apple macOS Sequoia (Light)
+omarchy-undercover -mac                # Apple macOS (Dark)
+omarchy-undercover -mac-light          # Apple macOS (Light)
 omarchy-undercover -w11                # Windows 11 Fluent (Dark)
 omarchy-undercover -w11-light          # Windows 11 Fluent (Light)
 omarchy-undercover --toggle            # Toggle disguise ↔ Omarchy
@@ -168,7 +166,6 @@ Example `settings.conf`:
 
 ```ini
 MODE=omarchy
-MAC_FLAVOR=tahoe
 THEME_VARIANT=dark
 SHELL_BACKEND=auto
 
@@ -210,8 +207,8 @@ Pinned dock/taskbar apps are configured in `defaults.json`.
 - **Omarchy Linux** (4.0+ Quattro; tested with 4.5 / 4.6+ on Qt 6.12)
 - **Hyprland** (Wayland compositor)
 - **Quickshell** (`omarchy-shell`) or **Waybar** (fallback)
-- **jq**, **PipeWire / WirePlumber** (`wpctl`), **NetworkManager** (`nmcli`), **BlueZ** (`bluetoothctl`)
-- Optional: **Flea** (`flea`), **Rofi-Wayland**
+- **Folio** (built-in Omarchy file manager) and **jq**, **PipeWire / WirePlumber** (`wpctl`), **NetworkManager** (`nmcli`), **BlueZ** (`bluetoothctl`)
+- Optional: **Rofi-Wayland**
 
 ---
 
@@ -240,7 +237,6 @@ Created and maintained by **misternegative21** ([@MISTERNEGATIVE21](https://gith
 - **crmne** — [omarchy-hyprmoncfg](https://github.com/crmne/omarchy-hyprmoncfg) (multi-monitor management)
 - **twiking** — [omasettings](https://github.com/twiking/omasettings) (settings architecture)
 - **ssupt** — [omarchy-audio-control](https://github.com/ssupt/omarchy-audio-control) (PipeWire/WirePlumber audio daemon & mixer)
-- **thisisgm** — [omarchy-flea-filemanager](https://github.com/thisisgm/omarchy-flea-filemanager) (Flea file manager integration)
 - **Omarchy**, **Hyprland**, and **Quickshell** communities.
 
 ---

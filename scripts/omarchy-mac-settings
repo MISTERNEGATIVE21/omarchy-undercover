@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Copyright (C) 2026 misternegative21
-# Omarchy Undercover - macOS Sequoia System Settings QuickShell Application
+# Omarchy Undercover - macOS System Settings QuickShell Application
 # License: GPL-3.0-or-later
 #
-# omarchy:summary=Launch macOS Sequoia System Settings and hardware controls panel
+# omarchy:summary=Launch macOS System Settings and hardware controls panel
 # omarchy:args=[--page|-p <page>]
 # omarchy:examples=omarchy-mac-settings | omarchy-mac-settings --page displays
 # ==============================================================================

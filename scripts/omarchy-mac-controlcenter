@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 🍏 macOS Sequoia Native Quickshell Control Center Dispatcher
+# 🍏 macOS Native Quickshell Control Center Dispatcher
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +12,10 @@ if pgrep -f "quickshell.*mac-controlcenter" >/dev/null 2>&1; then
     exit 0
 fi
 
-# 2. Locate native Quickshell Control Center dashboard
+# 2. Close sibling macOS flyouts so panels never overlap
+pkill -f "quickshell.*mac-(wifi|bluetooth|sound|widgets)" 2>/dev/null || true
+
+# 3. Locate native Quickshell Control Center dashboard
 QS_SRC=""
 for cand in \
     "${REAL_SCRIPT_DIR}/../configs/quickshell/mac-controlcenter" \

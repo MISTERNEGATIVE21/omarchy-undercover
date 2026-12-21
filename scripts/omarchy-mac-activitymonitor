@@ -9,7 +9,7 @@ export PATH="${SCRIPT_DIR}:${REAL_SCRIPT_DIR}:$HOME/.config/omarchy/plugins/omar
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
     echo "Usage: omarchy-mac-activitymonitor [--toggle]"
-    echo "Launches or toggles the native macOS Tahoe / Sequoia Activity Monitor dashboard."
+    echo "Launches or toggles the native macOS Activity Monitor dashboard."
     exit 0
 fi
 

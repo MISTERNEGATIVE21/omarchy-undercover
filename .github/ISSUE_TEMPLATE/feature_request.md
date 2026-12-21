@@ -14,8 +14,7 @@ A clear and concise description of what you want to happen.
 
 ### Target Disguise Mode or Component
 Which disguise mode or component would this apply to?
-- [ ] Apple macOS Tahoe Mode
-- [ ] Apple macOS Sequoia Mode
+- [ ] Apple macOS Mode
 - [ ] macOS Stage Manager
 - [ ] Apple Aerial Screensavers
 - [ ] Windows 11 Fluent Mode

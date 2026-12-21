@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 🍏 macOS Sequoia Native Quickshell Floating Dock Dispatcher
+# 🍏 macOS Native Quickshell Floating Dock Dispatcher
 # Anchors the dock at the bottom of the screen via Quickshell Layer-Shell
 # =============================================================================
 

@@ -497,7 +497,7 @@ BarWidget {
     if (d.win11_pins) root.winPinsConfig = d.win11_pins
     var term = d.terminal || "kitty"
     var ed = d.editor || "antigravity-ide"
-    var fm = d.file_manager || "flea"
+    var fm = d.file_manager || "folio"
     var br = d.browser || "microsoft-edge"
 
     for (var i = 0; i < root.winApps.length; i++) {
@@ -542,7 +542,7 @@ BarWidget {
   property var winApps: [
     { id: "start", name: "Start", isStart: true, iconFile: "start.svg", exec: "omarchy-win11-start", matchers: [] },
     { id: "taskview", name: "Task View", isTaskView: true, iconFile: "taskview.svg", exec: "omarchy-win11-taskview", matchers: [] },
-    { id: "explorer", name: "File Explorer", iconFile: "explorer.svg", exec: "omarchy-undercover-filemanager ~ || flea", matchers: ["flea", "nautilus", "thunar", "dolphin", "nemo", "pcmanfm", "files", "org.gnome.nautilus"] },
+    { id: "explorer", name: "File Explorer", iconFile: "explorer.svg", exec: "omarchy-undercover-filemanager ~ || folio", matchers: ["folio", "nautilus", "thunar", "dolphin", "nemo", "pcmanfm", "files", "org.gnome.nautilus"] },
     { id: "browser", name: "Microsoft Edge", iconFile: "microsoft-edge.svg", exec: "omarchy-browser", matchers: ["edge", "microsoft-edge", "chrome", "chromium", "firefox", "vivaldi", "brave", "zen", "browser", "google-chrome"] },
     { id: "antigravity", name: "Antigravity IDE", iconFile: "antigravity-ide.svg", exec: "antigravity-ide || code || vscodium", matchers: ["antigravity", "code", "vscodium", "vscode", "codium"] },
     { id: "terminal", name: "Terminal", iconFile: "terminal.svg", exec: "xdg-terminal-exec || alacritty || kitty", matchers: ["kitty", "alacritty", "foot", "terminal", "wezterm", "ghostty", "ptyxis", "xterm", "console"] },

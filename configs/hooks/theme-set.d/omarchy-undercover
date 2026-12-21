@@ -12,7 +12,7 @@ case "$THEME_NAME" in
     macos-dark|macOS-Dark|"Macos Dark")
         if command -v gsettings >/dev/null 2>&1; then
             gsettings set org.gnome.desktop.wm.preferences button-layout "close,minimize,maximize:" 2>/dev/null || true
-            gsettings set org.gnome.desktop.interface gtk-theme "macOS-Tahoe-Dark" 2>/dev/null || true
+            gsettings set org.gnome.desktop.interface gtk-theme "macOS-Dark" 2>/dev/null || true
             gsettings set org.gnome.desktop.interface icon-theme "WhiteSur-dark" 2>/dev/null || true
             gsettings set org.gnome.desktop.interface font-name "SF Pro Text 10.5" 2>/dev/null || true
             gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" 2>/dev/null || true
@@ -21,7 +21,7 @@ case "$THEME_NAME" in
     macos-light|macOS-Light|"Macos Light")
         if command -v gsettings >/dev/null 2>&1; then
             gsettings set org.gnome.desktop.wm.preferences button-layout "close,minimize,maximize:" 2>/dev/null || true
-            gsettings set org.gnome.desktop.interface gtk-theme "macOS-Tahoe-Light" 2>/dev/null || true
+            gsettings set org.gnome.desktop.interface gtk-theme "macOS-Light" 2>/dev/null || true
             gsettings set org.gnome.desktop.interface icon-theme "WhiteSur-light" 2>/dev/null || true
             gsettings set org.gnome.desktop.interface font-name "SF Pro Text 10.5" 2>/dev/null || true
             gsettings set org.gnome.desktop.interface color-scheme "prefer-light" 2>/dev/null || true
