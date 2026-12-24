@@ -1,7 +1,7 @@
-# Omarchy Undercover (v8.5.3)
+# Omarchy Undercover (v8.5.4)
 
 [![Omarchy Verified](https://img.shields.io/badge/omarchy-verified_plugin-00c853?style=flat-square&logo=archlinux)](https://github.com/MISTERNEGATIVE21/omarchy-undercover)
-[![Version](https://img.shields.io/badge/version-v8.5.3-blue?style=flat-square)](https://github.com/MISTERNEGATIVE21/omarchy-undercover/releases/tag/v8.5.3)
+[![Version](https://img.shields.io/badge/version-v8.5.4-blue?style=flat-square)](https://github.com/MISTERNEGATIVE21/omarchy-undercover/releases/tag/v8.5.4)
 [![Omarchy](https://img.shields.io/badge/omarchy-4.5%20%7C%204.6%2B%20(Qt%206.12)-89b4fa?style=flat-square)](https://omarchy.org)
 [![Compositor](https://img.shields.io/badge/compositor-Hyprland-00f2fe?style=flat-square)](https://hyprland.org)
 [![Engine](https://img.shields.io/badge/engine-Quickshell%20%7C%20Waybar-ff2d55?style=flat-square)](https://github.com/MISTERNEGATIVE21/omarchy-undercover)
@@ -17,7 +17,8 @@ A complete, non-destructive desktop camouflage suite for [Omarchy](https://omarc
 ## Highlights
 
 - **Omarchy 4.5 / 4.6+ (Qt 6.12) Ready** — Uses `import qs.Commons as Commons` and qualified `Commons.Color.*` across the plugin and macOS bar widgets so nothing collides with Qt 6.12's `QtQuick.Color`.
-- **Non-Destructive Round-Trips** — Snapshots `~/.config/omarchy/shell.json` to `${XDG_STATE_HOME}/omarchy/undercover/previous_shell.json` on every switch away from Omarchy (never overwritten while disguised). Restoring preserves third-party plugins, `disabledPlugins`, bar transparency/position, and keeps `omarchy-undercover` enabled right where you placed it.
+- **Non-Destructive Round-Trips** — Snapshots `~/.config/omarchy/shell.json` to `${XDG_STATE_HOME}/omarchy/undercover/previous_shell.json` and only the specific config files modified by camouflage (`waybar/{config.jsonc,style.css}`, `fontconfig/fonts.conf`, `gtk-3.0/settings.ini`, `gtk-4.0/settings.ini`, `xsettingsd/xsettingsd.conf`, `~/.gtkrc-2.0`) to `previous_configs/` on every switch away from Omarchy (never overwritten while disguised). Restoring uses exact shipped widget ID matching in `.bar.layout`, preserving unrelated third-party plugins (even those containing `mac-` or `win11-`), `disabledPlugins`, bar transparency/position, and untouched desktop directories.
+- **Safe Installer & Uninstaller** — Checks ownership before touching `~/.local/bin` (preserving existing user scripts, foreign symlinks, and directories) and skips internal helpers (`common.sh`, `bump-version`). Uninstall never replaces whole desktop config directories with old backups, preserves live configs when already in Omarchy mode, removes only undercover-owned symlinks, and keeps backups unless `--purge` is passed.
 - **Reliable Apple macOS Dock** — Native Quickshell floating dock with responsive scaling, magnification, active indicators, fullscreen hiding, and explicit `FileView` fallback loading so stale plugin-directory state never quits or overrides the dock.
 - **Apple macOS Mode** — Latest official Apple macOS light & dark wallpapers, frosted top menu bar, global app menu, Control Center, Stage Manager with live `ScreencopyView` thumbnails, Spotlight, Hidden Bar, and Apple Aerial looping video screen savers.
 - **Windows 11 Fluent** — Centered Mica taskbar (or transparent glass preset), Start menu, Action Center, Task View, Snap Assist, live weather flyout, and Segoe UI styling.
@@ -67,7 +68,7 @@ Pick the status bar widget placement directly when running `install.sh`:
 ~/.config/omarchy/plugins/omarchy-undercover/install.sh --right     # Right section (default)
 ```
 
-`install.sh` symlinks executables into `~/.local/bin`, registers the dynamic Hyprland toggle shortcut (`SUPER + ALT + U`), initializes user settings in `~/.config/omarchy-undercover/settings.conf`, and places the bar widget.
+`install.sh` safely symlinks undercover executables into `~/.local/bin` (preserving any existing user scripts or foreign symlinks and skipping internal helpers), registers the dynamic Hyprland toggle shortcut (`SUPER + ALT + U`), initializes user settings in `~/.config/omarchy-undercover/settings.conf`, and places the bar widget.
 
 Change widget placement anytime:
 
@@ -219,6 +220,8 @@ omarchy-undercover --uninstall
 omarchy plugin disable omarchy-undercover
 omarchy plugin remove omarchy-undercover
 ```
+
+`--uninstall` restores pre-camouflage state only if a disguise is currently active, removes only undercover-owned `~/.local/bin` symlinks and `omarchy-undercover` entries in `shell.json`, leaves untouched desktop config directories intact, and preserves historical backups (`${XDG_STATE_HOME}/omarchy/undercover/backups`). Use `omarchy-undercover --purge` to also delete backups, plugin settings, downloaded media, and the plugin directory.
 
 ---
 
