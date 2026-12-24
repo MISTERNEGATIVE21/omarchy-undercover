@@ -81,6 +81,34 @@ clear_state() {
     rm -f "$STATE_FILE" "$STATE_DIR/state" "$PLUGIN_DIR/state" 2>/dev/null || true
 }
 
+is_camouflage_active() {
+    local cur_state=""
+    [[ -f "${STATE_FILE:-$STATE_DIR/state}" ]] && cur_state=$(cat "${STATE_FILE:-$STATE_DIR/state}" 2>/dev/null | tr -d '[:space:]')
+    case "$cur_state" in
+        mac*|win11*|windows*|apple*|ios*) return 0 ;;
+    esac
+
+    local shell_json="$HOME/.config/omarchy/shell.json"
+    if [[ -f "$shell_json" ]] && shell_json_has_camouflage_widgets "$shell_json"; then
+        return 0
+    fi
+
+    if [[ -f "$HOME/.local/state/omarchy/current/theme.name" ]]; then
+        local cur_theme
+        cur_theme=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null | tr -d '\r\n' | tr '[:upper:]' '[:lower:]')
+        case "$cur_theme" in
+            macos-*|windows11-*|win11-*) return 0 ;;
+        esac
+    fi
+
+    local gtk3_ini="$HOME/.config/gtk-3.0/settings.ini"
+    if [[ -f "$gtk3_ini" ]] && grep -qE '^gtk-theme-name=(macOS-|Win11-)' "$gtk3_ini" 2>/dev/null; then
+        return 0
+    fi
+
+    return 1
+}
+
 save_previous_desktop_state() {
     mkdir -p "$STATE_DIR"
 
@@ -114,7 +142,7 @@ save_previous_desktop_state() {
         cur_scheme=$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | tr -d "'" || true)
         cur_layout=$(gsettings get org.gnome.desktop.wm.preferences button-layout 2>/dev/null | tr -d "'" || true)
 
-        if [[ -n "$cur_gtk" && "$cur_gtk" != *"Win11"* && "$cur_gtk" != *"WhiteSur"* ]]; then
+        if [[ -n "$cur_gtk" && "$cur_gtk" != *"Win11"* && "$cur_gtk" != *"WhiteSur"* && "$cur_gtk" != *"macOS"* ]]; then
             echo "$cur_gtk" > "$STATE_DIR/previous_gtk_theme"
         fi
         if [[ -n "$cur_icon" && "$cur_icon" != *"Fluent"* && "$cur_icon" != *"WhiteSur"* ]]; then
@@ -134,16 +162,7 @@ save_previous_desktop_state() {
         fi
     fi
 
-    # 3. Active wallpaper symlink
-    if [[ -L "$HOME/.local/state/omarchy/current/background" ]]; then
-        local bg
-        bg=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
-        if [[ -n "$bg" && -f "$bg" ]]; then
-            echo "$bg" > "$STATE_DIR/previous_background"
-        fi
-    fi
-
-    # 4. Snapshot shell.json and stock Omarchy floating dock state when leaving genuine Omarchy mode
+    # 3. Snapshot shell.json, wallpaper, dock state, and managed files when leaving genuine Omarchy mode
     local shell_json="$HOME/.config/omarchy/shell.json"
     local cur_state=""
     [[ -f "${STATE_FILE:-$STATE_DIR/state}" ]] && cur_state=$(cat "${STATE_FILE:-$STATE_DIR/state}" 2>/dev/null | tr -d '[:space:]')
@@ -151,17 +170,19 @@ save_previous_desktop_state() {
     case "$cur_state" in
         mac*|win11*|windows*|apple*|ios*) in_camouflage=1 ;;
     esac
-    if (( ! in_camouflage )) && [[ -f "$shell_json" ]]; then
-        if command_exists jq; then
-            if jq -e 'any((.. | objects | .id? | strings), (.. | arrays | .[] | strings); test("^(mac-|win11-)"))' "$shell_json" >/dev/null 2>&1; then
-                in_camouflage=1
-            fi
-        elif grep -qE '"(mac|win11)-' "$shell_json" 2>/dev/null; then
-            in_camouflage=1
-        fi
+    if (( ! in_camouflage )) && [[ -f "$shell_json" ]] && shell_json_has_camouflage_widgets "$shell_json"; then
+        in_camouflage=1
     fi
 
     if (( ! in_camouflage )); then
+        if [[ -L "$HOME/.local/state/omarchy/current/background" ]]; then
+            local bg
+            bg=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
+            if [[ -n "$bg" && -f "$bg" && "$bg" != *"macos-"* && "$bg" != *"windows11-"* && "$bg" != *"omarchy-undercover"* ]]; then
+                echo "$bg" > "$STATE_DIR/previous_background"
+            fi
+        fi
+
         if [[ -f "$shell_json" ]]; then
             if command_exists jq; then
                 if jq -e . "$shell_json" >/dev/null 2>&1; then
@@ -179,6 +200,16 @@ save_previous_desktop_state() {
             fi
         fi
         echo "$cur_dock" > "$STATE_DIR/previous_stock_dock_state"
+
+        # Snapshot only the specific config files modified during camouflage
+        local prev_cfg="$STATE_DIR/previous_configs"
+        snapshot_managed_file "waybar/config.jsonc" "$prev_cfg"
+        snapshot_managed_file "waybar/style.css" "$prev_cfg"
+        snapshot_managed_file "fontconfig/fonts.conf" "$prev_cfg"
+        snapshot_managed_file "gtk-3.0/settings.ini" "$prev_cfg"
+        snapshot_managed_file "gtk-4.0/settings.ini" "$prev_cfg"
+        snapshot_managed_file "xsettingsd/xsettingsd.conf" "$prev_cfg"
+        snapshot_managed_file ".gtkrc-2.0" "$prev_cfg" "$HOME"
     fi
 }
 
@@ -427,7 +458,7 @@ restore_shell_from_baseline() {
     local baseline="${1:-}"
     local restored=false
 
-    # Helper function to sanitize a candidate shell.json, removing only mac-/win11- camouflage items
+    # Helper function to sanitize a candidate shell.json, removing only exact undercover camouflage widget IDs
     sanitize_and_apply_shell_json() {
         local src="$1"
         [[ -f "$src" ]] || return 1
@@ -435,21 +466,7 @@ restore_shell_from_baseline() {
 
         local tmp="$HOME/.config/omarchy/shell.json.tmp"
         mkdir -p "$HOME/.config/omarchy"
-        if jq '
-          (any((.. | objects | .id? | strings), (.. | arrays | .[] | strings); test("^(mac-|win11-)"))) as $tainted
-          | walk(
-              if type == "object" and has("id") and ((.id // "") | test("^(mac-|win11-)")) then empty
-              elif type == "array" then map(select(type == "string" and (. | test("^(mac-|win11-)")) | not))
-              else . end
-            )
-          | if $tainted then
-              .bar.transparent = false
-              | .bar.position = "top"
-              | if (.bar.centerAnchor // "") == "" then .bar.centerAnchor = "omarchy.clock" else . end
-            else
-              .
-            end
-        ' "$src" > "$tmp" 2>/dev/null; then
+        if shell_json_strip_camouflage_widgets "$src" "$tmp"; then
             # Verify that left layout is valid and not empty
             if [[ -s "$tmp" ]] && jq -e '.bar.layout.left and (.bar.layout.left | length > 0)' "$tmp" >/dev/null 2>&1; then
                 mv "$tmp" "$HOME/.config/omarchy/shell.json"
@@ -620,29 +637,21 @@ backup_original_configs() {
     backup_config_dir "waybar" "$cur_backup"
     if [[ -f "$HOME/.config/omarchy/shell.json" ]]; then
         mkdir -p "$cur_backup/omarchy"
-        # If shell.json is currently in camouflage mode (contains mac- or win11- widgets),
-        # sanitize camouflage widgets with jq so the user's real third-party plugins
-        # and custom layout are preserved.
-        if grep -qE '"(mac|win11)-' "$HOME/.config/omarchy/shell.json"; then
-            if command_exists jq; then
-                jq '
-                  walk(
-                    if type == "object" and has("id") and ((.id // "") | test("^(mac-|win11-)")) then empty
-                    elif type == "array" then map(select(type == "string" and (. | test("^(mac-|win11-)")) | not))
-                    else . end
-                  )
-                  | .bar.transparent = false
-                  | .bar.position = "top"
-                  | if (.bar.centerAnchor // "") == "" then .bar.centerAnchor = "omarchy.clock" else . end
-                ' "$HOME/.config/omarchy/shell.json" > "$cur_backup/omarchy/shell.json.tmp" 2>/dev/null
+        # If shell.json contains actual omarchy-undercover camouflage widgets,
+        # strip only those exact widget objects so unrelated plugins and any
+        # third-party IDs containing mac-/win11- remain intact.
+        if shell_json_has_camouflage_widgets "$HOME/.config/omarchy/shell.json"; then
+            if shell_json_strip_camouflage_widgets "$HOME/.config/omarchy/shell.json" "$cur_backup/omarchy/shell.json.tmp"; then
                 if [[ -s "$cur_backup/omarchy/shell.json.tmp" ]] && jq -e '.bar.layout.left and (.bar.layout.left | length > 0)' "$cur_backup/omarchy/shell.json.tmp" >/dev/null 2>&1; then
                     mv "$cur_backup/omarchy/shell.json.tmp" "$cur_backup/omarchy/shell.json"
                 else
                     rm -f "$cur_backup/omarchy/shell.json.tmp"
                 fi
+            else
+                rm -f "$cur_backup/omarchy/shell.json.tmp"
             fi
         else
-            # Normal Omarchy mode (with or without undercover widget): preserve the user's real shell.json
+            # Normal Omarchy mode (with or without undercover or third-party mac-/win11- plugins): preserve verbatim
             cp -f "$HOME/.config/omarchy/shell.json" "$cur_backup/omarchy/"
         fi
     fi
@@ -745,8 +754,13 @@ restore_gtk_from_baseline() {
         gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" 2>/dev/null || true
         gsettings set org.gnome.desktop.interface font-name "Sans 10" 2>/dev/null || true
     fi
-    # Reset button layout
-    gsettings set org.gnome.desktop.wm.preferences button-layout ":close" 2>/dev/null || true
+    local btn_layout=":close"
+    if [[ "${UNDERCOVER_FORCE_BASELINE:-0}" != "1" && -n "${STATE_DIR:-}" && -f "$STATE_DIR/previous_button_layout" ]]; then
+        local saved_layout
+        saved_layout=$(cat "$STATE_DIR/previous_button_layout" 2>/dev/null | tr -d '\r\n')
+        [[ -n "$saved_layout" ]] && btn_layout="$saved_layout"
+    fi
+    gsettings set org.gnome.desktop.wm.preferences button-layout "$btn_layout" 2>/dev/null || true
 }
 
 set_folio_view_mode() {
@@ -1292,35 +1306,43 @@ restore_desktop_state() {
         omarchy-undercover-autohide --stop 2>/dev/null || true
     fi
 
-    # 2. Restore baseline configuration directories if baseline exists
-    local restored_gtk=0
+    # 2. Restore only the specific files modified during camouflage, preferring the
+    #    most recent pre-camouflage snapshot over the install-time baseline so
+    #    user modifications and unrelated files/subdirectories remain intact.
+    local prev_cfg_dir=""
+    local fallback_cfg_dir=""
+    if [[ "${UNDERCOVER_FORCE_BASELINE:-0}" != "1" && -n "${STATE_DIR:-}" && -d "$STATE_DIR/previous_configs" ]]; then
+        prev_cfg_dir="$STATE_DIR/previous_configs"
+    fi
     if [[ -n "$baseline" && -d "$baseline" ]]; then
-        restore_config_dir "waybar" "$baseline"
-        restore_config_dir "rofi" "$baseline"
-        restore_config_dir "wofi" "$baseline"
-        restore_config_dir "mako" "$baseline"
-        restore_config_dir "alacritty" "$baseline"
-        restore_config_dir "fontconfig" "$baseline"
-        restore_config_dir "gtk-3.0" "$baseline"
-        restore_config_dir "gtk-4.0" "$baseline"
-        restore_config_dir "xsettingsd" "$baseline"
-        if [[ -f "$baseline/gtkrc-2.0" ]]; then
-            cp -a "$baseline/gtkrc-2.0" "$HOME/.gtkrc-2.0"
-        elif [[ -f "$baseline/.absent_gtkrc-2.0" ]]; then
+        fallback_cfg_dir="$baseline"
+    fi
+
+    local restored_fontconfig=0 restored_gtk3=0 restored_gtk4=0 restored_xsettingsd=0 restored_gtk2=0
+    restore_managed_file "waybar/config.jsonc" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" || true
+    restore_managed_file "waybar/style.css" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" || true
+    restore_managed_file "fontconfig/fonts.conf" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_fontconfig=1 || true
+    restore_managed_file "gtk-3.0/settings.ini" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_gtk3=1 || true
+    restore_managed_file "gtk-4.0/settings.ini" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_gtk4=1 || true
+    restore_managed_file "xsettingsd/xsettingsd.conf" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_xsettingsd=1 || true
+    restore_managed_file ".gtkrc-2.0" "$prev_cfg_dir" "$HOME" "$fallback_cfg_dir" "gtkrc-2.0" && restored_gtk2=1 || true
+
+    # Handle legacy install-time .absent_* markers for undercover-generated files only
+    if [[ "$restored_gtk2" -eq 0 && -n "$fallback_cfg_dir" && -f "$fallback_cfg_dir/.absent_gtkrc-2.0" ]]; then
+        if [[ -f "$HOME/.gtkrc-2.0" ]] && grep -qE 'Win11-|WhiteSur|Fluent|Segoe UI|SF Pro' "$HOME/.gtkrc-2.0" 2>/dev/null; then
             rm -f "$HOME/.gtkrc-2.0"
         fi
-        if [[ -f "$baseline/hypr/hyprland.lua" ]]; then
-            mkdir -p "$HOME/.config/hypr"
-            cp -a "$baseline/hypr/hyprland.lua" "$HOME/.config/hypr/"
+        restored_gtk2=1
+    fi
+    if [[ "$restored_fontconfig" -eq 0 && -n "$fallback_cfg_dir" && -f "$fallback_cfg_dir/.absent_fontconfig" ]]; then
+        if [[ -f "$HOME/.config/fontconfig/fonts.conf" ]] && grep -qiE 'undercover|SF Pro|Segoe UI|Windows 11|macOS' "$HOME/.config/fontconfig/fonts.conf" 2>/dev/null; then
+            rm -f "$HOME/.config/fontconfig/fonts.conf"
+            rmdir "$HOME/.config/fontconfig" 2>/dev/null || true
+            restored_fontconfig=1
         fi
-        if [[ -f "$baseline/hypr/hyprland.conf" ]]; then
-            mkdir -p "$HOME/.config/hypr"
-            cp -a "$baseline/hypr/hyprland.conf" "$HOME/.config/hypr/"
-        fi
-        if [[ -f "$baseline/gtk_settings.conf" ]]; then
-            restore_gtk_from_baseline "$baseline"
-            restored_gtk=1
-        fi
+    fi
+    if [[ "$restored_fontconfig" -eq 1 ]] && command_exists fc-cache; then
+        fc-cache -f >/dev/null 2>&1 || true
     fi
 
     # 3. Resolve target theme (never hardcode Krishna or Aether!)
@@ -1357,30 +1379,35 @@ restore_desktop_state() {
     fi
     rm -f "$HOME/.config/omarchy/hooks/theme-set.d/omarchy-undercover" 2>/dev/null || true
 
-    # 4. Restore GTK / GNOME interface
+    # 4. Restore GTK / GNOME interface (preferring latest pre-camouflage previous_* values)
     local gtk_theme="" icon_theme="" cursor_theme="" font_name="" color_scheme="" button_layout=""
-    [[ -f "$STATE_DIR/previous_gtk_theme" ]] && gtk_theme=$(cat "$STATE_DIR/previous_gtk_theme" 2>/dev/null | tr -d '\r\n')
-    [[ -z "$gtk_theme" && -f "$CONFIG_DIR/previous_gtk_theme" ]] && gtk_theme=$(cat "$CONFIG_DIR/previous_gtk_theme" 2>/dev/null | tr -d '\r\n')
-    [[ -f "$STATE_DIR/previous_icon_theme" ]] && icon_theme=$(cat "$STATE_DIR/previous_icon_theme" 2>/dev/null | tr -d '\r\n')
-    [[ -z "$icon_theme" && -f "$CONFIG_DIR/previous_icon_theme" ]] && icon_theme=$(cat "$CONFIG_DIR/previous_icon_theme" 2>/dev/null | tr -d '\r\n')
-    [[ -f "$STATE_DIR/previous_cursor_theme" ]] && cursor_theme=$(cat "$STATE_DIR/previous_cursor_theme" 2>/dev/null | tr -d '\r\n')
-    [[ -z "$cursor_theme" && -f "$CONFIG_DIR/previous_cursor_theme" ]] && cursor_theme=$(cat "$CONFIG_DIR/previous_cursor_theme" 2>/dev/null | tr -d '\r\n')
-    [[ -f "$STATE_DIR/previous_font" ]] && font_name=$(cat "$STATE_DIR/previous_font" 2>/dev/null | tr -d '\r\n')
-    [[ -z "$font_name" && -f "$CONFIG_DIR/previous_font" ]] && font_name=$(cat "$CONFIG_DIR/previous_font" 2>/dev/null | tr -d '\r\n')
-    [[ -f "$STATE_DIR/previous_color_scheme" ]] && color_scheme=$(cat "$STATE_DIR/previous_color_scheme" 2>/dev/null | tr -d '\r\n')
-    [[ -z "$color_scheme" && -f "$CONFIG_DIR/previous_color_scheme" ]] && color_scheme=$(cat "$CONFIG_DIR/previous_color_scheme" 2>/dev/null | tr -d '\r\n')
-    [[ -f "$STATE_DIR/previous_button_layout" ]] && button_layout=$(cat "$STATE_DIR/previous_button_layout" 2>/dev/null | tr -d '\r\n')
-    [[ -z "$button_layout" && -f "$CONFIG_DIR/previous_button_layout" ]] && button_layout=$(cat "$CONFIG_DIR/previous_button_layout" 2>/dev/null | tr -d '\r\n')
+    local has_prev_gtk=0
+    if [[ "${UNDERCOVER_FORCE_BASELINE:-0}" != "1" ]]; then
+        [[ -f "$STATE_DIR/previous_gtk_theme" ]] && { gtk_theme=$(cat "$STATE_DIR/previous_gtk_theme" 2>/dev/null | tr -d '\r\n'); has_prev_gtk=1; }
+        [[ -z "$gtk_theme" && -f "$CONFIG_DIR/previous_gtk_theme" ]] && gtk_theme=$(cat "$CONFIG_DIR/previous_gtk_theme" 2>/dev/null | tr -d '\r\n')
+        [[ -f "$STATE_DIR/previous_icon_theme" ]] && { icon_theme=$(cat "$STATE_DIR/previous_icon_theme" 2>/dev/null | tr -d '\r\n'); has_prev_gtk=1; }
+        [[ -z "$icon_theme" && -f "$CONFIG_DIR/previous_icon_theme" ]] && icon_theme=$(cat "$CONFIG_DIR/previous_icon_theme" 2>/dev/null | tr -d '\r\n')
+        [[ -f "$STATE_DIR/previous_cursor_theme" ]] && { cursor_theme=$(cat "$STATE_DIR/previous_cursor_theme" 2>/dev/null | tr -d '\r\n'); has_prev_gtk=1; }
+        [[ -z "$cursor_theme" && -f "$CONFIG_DIR/previous_cursor_theme" ]] && cursor_theme=$(cat "$CONFIG_DIR/previous_cursor_theme" 2>/dev/null | tr -d '\r\n')
+        [[ -f "$STATE_DIR/previous_font" ]] && { font_name=$(cat "$STATE_DIR/previous_font" 2>/dev/null | tr -d '\r\n'); has_prev_gtk=1; }
+        [[ -z "$font_name" && -f "$CONFIG_DIR/previous_font" ]] && font_name=$(cat "$CONFIG_DIR/previous_font" 2>/dev/null | tr -d '\r\n')
+        [[ -f "$STATE_DIR/previous_color_scheme" ]] && { color_scheme=$(cat "$STATE_DIR/previous_color_scheme" 2>/dev/null | tr -d '\r\n'); has_prev_gtk=1; }
+        [[ -z "$color_scheme" && -f "$CONFIG_DIR/previous_color_scheme" ]] && color_scheme=$(cat "$CONFIG_DIR/previous_color_scheme" 2>/dev/null | tr -d '\r\n')
+        [[ -f "$STATE_DIR/previous_button_layout" ]] && { button_layout=$(cat "$STATE_DIR/previous_button_layout" 2>/dev/null | tr -d '\r\n'); has_prev_gtk=1; }
+        [[ -z "$button_layout" && -f "$CONFIG_DIR/previous_button_layout" ]] && button_layout=$(cat "$CONFIG_DIR/previous_button_layout" 2>/dev/null | tr -d '\r\n')
+    fi
 
     # Defaults if missing or tainted by undercover
-    [[ -z "$gtk_theme" || "$gtk_theme" == *"Win11"* || "$gtk_theme" == *"WhiteSur"* ]] && gtk_theme="Adwaita-dark"
+    [[ -z "$gtk_theme" || "$gtk_theme" == *"Win11"* || "$gtk_theme" == *"WhiteSur"* || "$gtk_theme" == *"macOS"* ]] && gtk_theme="Adwaita-dark"
     [[ -z "$icon_theme" || "$icon_theme" == *"Fluent"* || "$icon_theme" == *"WhiteSur"* ]] && icon_theme="Papirus-Dark"
     [[ -z "$cursor_theme" || "$cursor_theme" == *"Fluent"* || "$cursor_theme" == *"WhiteSur"* ]] && cursor_theme="Bibata-Modern-Classic"
     [[ -z "$font_name" || "$font_name" == *"Segoe UI"* || "$font_name" == *"SF Pro"* ]] && font_name="Sans 10"
     [[ -z "$color_scheme" ]] && color_scheme="prefer-dark"
     [[ -z "$button_layout" ]] && button_layout="close:minimize,maximize"
 
-    if [[ "$restored_gtk" -eq 0 ]]; then
+    if [[ "$has_prev_gtk" -eq 0 && -n "$baseline" && -f "$baseline/gtk_settings.conf" ]]; then
+        restore_gtk_from_baseline "$baseline"
+    else
         if command_exists gsettings; then
             gsettings set org.gnome.desktop.interface gtk-theme "$gtk_theme" 2>/dev/null || true
             gsettings set org.gnome.desktop.interface icon-theme "$icon_theme" 2>/dev/null || true
@@ -1389,11 +1416,15 @@ restore_desktop_state() {
             gsettings set org.gnome.desktop.interface color-scheme "$color_scheme" 2>/dev/null || true
             gsettings set org.gnome.desktop.wm.preferences button-layout "$button_layout" 2>/dev/null || true
         fi
+        if command_exists hyprctl; then
+            hyprctl setcursor "$cursor_theme" 24 2>/dev/null || true
+        fi
+    fi
 
-        # Reset GTK 3.0 & 4.0 settings.ini
-        for gtk_dir in "gtk-3.0" "gtk-4.0"; do
-            mkdir -p "$HOME/.config/$gtk_dir"
-            cat > "$HOME/.config/$gtk_dir/settings.ini" << EOF
+    # Only generate fallback config files if they were not already restored from snapshot/baseline
+    if [[ "$restored_gtk3" -eq 0 ]]; then
+        mkdir -p "$HOME/.config/gtk-3.0"
+        cat > "$HOME/.config/gtk-3.0/settings.ini" << EOF
 [Settings]
 gtk-theme-name=$gtk_theme
 gtk-icon-theme-name=$icon_theme
@@ -1403,9 +1434,21 @@ gtk-font-name=$font_name
 gtk-application-prefer-dark-theme=$([ "$color_scheme" = "prefer-dark" ] && echo 1 || echo 0)
 gtk-decoration-layout=$button_layout
 EOF
-        done
-
-        # Reset GTK 2.0
+    fi
+    if [[ "$restored_gtk4" -eq 0 ]]; then
+        mkdir -p "$HOME/.config/gtk-4.0"
+        cat > "$HOME/.config/gtk-4.0/settings.ini" << EOF
+[Settings]
+gtk-theme-name=$gtk_theme
+gtk-icon-theme-name=$icon_theme
+gtk-cursor-theme-name=$cursor_theme
+gtk-cursor-theme-size=24
+gtk-font-name=$font_name
+gtk-application-prefer-dark-theme=$([ "$color_scheme" = "prefer-dark" ] && echo 1 || echo 0)
+gtk-decoration-layout=$button_layout
+EOF
+    fi
+    if [[ "$restored_gtk2" -eq 0 ]]; then
         cat > "$HOME/.gtkrc-2.0" << EOF
 gtk-theme-name="$gtk_theme"
 gtk-icon-theme-name="$icon_theme"
@@ -1413,8 +1456,8 @@ gtk-font-name="$font_name"
 gtk-cursor-theme-name="$cursor_theme"
 gtk-cursor-theme-size=24
 EOF
-
-        # Reset xsettingsd
+    fi
+    if [[ "$restored_xsettingsd" -eq 0 ]]; then
         mkdir -p "$HOME/.config/xsettingsd"
         cat > "$HOME/.config/xsettingsd/xsettingsd.conf" << EOF
 Net/ThemeName "$gtk_theme"
@@ -1424,8 +1467,8 @@ Gtk/CursorThemeName "$cursor_theme"
 Gtk/CursorThemeSize 24
 Gtk/DecorationLayout "$button_layout"
 EOF
-        killall -HUP xsettingsd 2>/dev/null || true
     fi
+    killall -HUP xsettingsd 2>/dev/null || true
 
     # Clean up sound overrides
     if [[ ! -d "$CONFIG_DIR/.git" ]]; then
@@ -1484,16 +1527,6 @@ restore_baseline() {
     local baseline=""
     if [[ -f "$BASELINE_FILE" ]]; then
         baseline=$(cat "$BASELINE_FILE" 2>/dev/null | tr -d '\r\n')
-        if [[ -d "$baseline" ]]; then
-            if [[ -f "$baseline/hypr/hyprland.lua" ]]; then
-                mkdir -p "$HOME/.config/hypr"
-                cp "$baseline/hypr/hyprland.lua" "$HOME/.config/hypr/"
-            fi
-            if [[ -f "$baseline/hypr/hyprland.conf" ]]; then
-                mkdir -p "$HOME/.config/hypr"
-                cp "$baseline/hypr/hyprland.conf" "$HOME/.config/hypr/"
-            fi
-        fi
     fi
 
     UNDERCOVER_FORCE_BASELINE=1 restore_desktop_state "$baseline"
@@ -1506,27 +1539,47 @@ uninstall_undercover() {
     local purge="${1:-0}"
     msg "Uninstalling Omarchy Undercover and returning system to pristine normal settings..."
 
-    # 1. Restore baseline desktop state (theme, background, GTK, icons, shell.json, etc.)
     local baseline=""
     if [[ -f "$BASELINE_FILE" ]]; then
         baseline=$(cat "$BASELINE_FILE" 2>/dev/null | tr -d '\r\n')
     fi
-    restore_desktop_state "$baseline"
 
-    # 2. Re-enable official stock screensaver & idle plugins
-    rm -f "$HOME/.local/state/omarchy/toggles/screensaver-off" 2>/dev/null || true
-    if command_exists omarchy-toggle; then
-        omarchy-toggle screensaver-off off 2>/dev/null || true
+    # 1. Only restore pre-camouflage desktop settings when actively in camouflage mode.
+    #    When already in normal Omarchy mode, never overwrite user desktop config directories
+    #    or discard modifications made since the initial backup.
+    if is_camouflage_active; then
+        restore_desktop_state "$baseline"
+    else
+        pkill -9 -f "mac-dock" 2>/dev/null || true
+        pkill -9 -f "omarchy-mac-dock" 2>/dev/null || true
+        pkill -9 -f "mac-island" 2>/dev/null || true
+        pkill -9 -f "omarchy-mac-island" 2>/dev/null || true
+        pkill -f "quickshell.*mac-" 2>/dev/null || true
+        pkill -f "quickshell.*win11-" 2>/dev/null || true
+        pkill -f "omarchy-win11-startmenu" 2>/dev/null || true
+        if command_exists omarchy-undercover-autohide; then
+            omarchy-undercover-autohide --stop 2>/dev/null || true
+        fi
+        rm -f "$HOME/.config/omarchy/hooks/theme-set.d/omarchy-undercover" 2>/dev/null || true
     fi
-    restore_stock_lock_and_idle
-    restore_stock_omarchy_dock
+
+    # 2. Re-enable official stock screensaver, idle, and dock only if undercover suppressed them
+    if [[ -f "$HOME/.local/state/omarchy/undercover_stock_toggles_suppressed" ]]; then
+        rm -f "$HOME/.local/state/omarchy/toggles/screensaver-off" 2>/dev/null || true
+        if command_exists omarchy-toggle; then
+            omarchy-toggle screensaver-off off 2>/dev/null || true
+        fi
+        restore_stock_lock_and_idle
+    fi
+    if [[ -f "$HOME/.local/state/omarchy/undercover_stock_dock_hidden" ]]; then
+        restore_stock_omarchy_dock
+    fi
 
     # 3. Uninstall Hyprland toggle files completely
     uninstall_undercover_hyprland
 
-    # 4. Clean up legacy icons and files created by older undercover versions
+    # 4. Clean up legacy icons created by older undercover versions
     rm -rf "$HOME/.local/share/icons/mac-dock" 2>/dev/null || true
-    rm -rf "$HOME/.config/omarchy-undercover" 2>/dev/null || true
 
     # 5. Remove legacy custom flea wrapper if created by older undercover versions
     if [[ -f "$HOME/.local/bin/flea" ]]; then
@@ -1539,12 +1592,16 @@ uninstall_undercover() {
     pkill -f "omarchy-undercover-tracker" 2>/dev/null || true
     rm -f "${XDG_RUNTIME_DIR:-/tmp}/omarchy-undercover-tracker.pid" 2>/dev/null || true
 
-    # Clean up undercover widget entries from shell.json
+    # Clean up only omarchy-undercover widget entries from shell.json
     local shell_json="$HOME/.config/omarchy/shell.json"
     if [[ -f "$shell_json" ]] && command_exists jq; then
         local tmp="$shell_json.tmp"
         if jq '
             .plugins = ((.plugins // []) - ["omarchy-undercover"])
+            | if (.disabledPlugins // null) != null then
+                .disabledPlugins = ((.disabledPlugins // []) - ["omarchy-undercover"])
+                | if (.disabledPlugins | length) == 0 then del(.disabledPlugins) else . end
+              else . end
             | .bar.layout.left = ((.bar.layout.left // []) | map(select((.id // "") != "omarchy-undercover")))
             | .bar.layout.center = ((.bar.layout.center // []) | map(select((.id // "") != "omarchy-undercover")))
             | .bar.layout.right = ((.bar.layout.right // []) | map(select((.id // "") != "omarchy-undercover")))
@@ -1555,15 +1612,20 @@ uninstall_undercover() {
         fi
     fi
 
-    # 7. Clear state, backup, cache, and temporary runtime directories
+    # 7. Remove only ~/.local/bin symlinks verified to belong to omarchy-undercover
+    cleanup_undercover_bin_links "$PLUGIN_DIR" "${SCRIPT_DIR}/.." "$STATE_DIR"
+
+    # 8. Clear active runtime/cache state; preserve backup state unless --purge is requested
     clear_state
-    rm -rf "$STATE_DIR" "${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-undercover" 2>/dev/null || true
+    rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-undercover" 2>/dev/null || true
     rm -rf "${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-undercover" 2>/dev/null || true
     rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/omasettings" 2>/dev/null || true
     rm -rf /tmp/omarchy-undercover* /tmp/mac-dock* /tmp/mac-island* /tmp/mac-screensaver* 2>/dev/null || true
 
-    # 7. Disable plugin on uninstall or completely remove and purge on --purge
+    # 9. Disable plugin on uninstall or completely remove and purge on --purge
     if [[ "$purge" -eq 1 ]]; then
+        rm -rf "$STATE_DIR" 2>/dev/null || true
+        rm -rf "$HOME/.config/omarchy-undercover" 2>/dev/null || true
         rm -rf "$HOME/.local/share/omarchy-undercover" 2>/dev/null || true
         if command_exists omarchy; then
             omarchy plugin remove omarchy-undercover --yes 2>/dev/null || true
@@ -1571,12 +1633,28 @@ uninstall_undercover() {
         rm -rf "$HOME/.config/omarchy/plugins/.omarchy-undercover.bak"* 2>/dev/null || true
         rm -rf "$HOME/.config/omarchy/plugins/omarchy-undercover" 2>/dev/null || true
     else
+        rm -rf "$STATE_DIR/previous_configs" \
+               "$STATE_DIR/previous_shell.json" \
+               "$STATE_DIR/previous_theme" \
+               "$STATE_DIR/previous_background" \
+               "$STATE_DIR/previous_gtk_theme" \
+               "$STATE_DIR/previous_icon_theme" \
+               "$STATE_DIR/previous_cursor_theme" \
+               "$STATE_DIR/previous_font" \
+               "$STATE_DIR/previous_color_scheme" \
+               "$STATE_DIR/previous_button_layout" \
+               "$STATE_DIR/previous_stock_dock_state" \
+               "$STATE_DIR/previous_folio_view_mode" \
+               "$STATE_DIR/installed_bin_links" \
+               "$STATE_DIR/hiddenbar_state" \
+               "$STATE_DIR/minimize_state" \
+               "$STATE_DIR/show_desktop_state" 2>/dev/null || true
         if command_exists omarchy; then
             omarchy plugin disable omarchy-undercover 2>/dev/null || true
         fi
     fi
 
-    # 8. Final reload of Omarchy bar and Hyprland
+    # 10. Final reload of Omarchy bar and Hyprland
     omarchy_reload_bar
     omarchy_reload_hyprland
 
@@ -1659,19 +1737,54 @@ install_undercover() {
 
     # 3. Synchronize plugin files into ~/.config/omarchy/plugins/omarchy-undercover
     local plugin_dir="$HOME/.config/omarchy/plugins/omarchy-undercover"
-    if [[ -n "$repo_root" && "$repo_root" != "$plugin_dir" ]]; then
+    local repo_real="" plugin_real=""
+    [[ -n "$repo_root" ]] && repo_real=$(readlink -f "$repo_root" 2>/dev/null || echo "$repo_root")
+    plugin_real=$(readlink -f "$plugin_dir" 2>/dev/null || echo "$plugin_dir")
+    if [[ -n "$repo_root" && "$repo_real" != "$plugin_real" ]]; then
         msg "Synchronizing plugin files to $plugin_dir..."
         cp -a "$repo_root/"* "$plugin_dir/" 2>/dev/null || true
     fi
 
-    # 4. Symlink executables to ~/.local/bin/
+    # 4. Symlink undercover executables to ~/.local/bin/ without overwriting non-owned scripts
     local scripts_src="$plugin_dir/scripts"
     if [[ -d "$scripts_src" ]]; then
-        for sc in "$scripts_src"/*; do
-            if [[ -f "$sc" && -x "$sc" ]]; then
-                ln -sf "$sc" "$HOME/.local/bin/$(basename "$sc")"
+        local links_tmp="$STATE_DIR/installed_bin_links.tmp"
+        : > "$links_tmp"
+
+        # Clean up any internal helper scripts previously linked by older versions if owned by undercover
+        for internal_name in "common.sh" "bump-version"; do
+            local internal_dest="$HOME/.local/bin/$internal_name"
+            if [[ -L "$internal_dest" ]] && is_undercover_bin_entry "$internal_dest" "$internal_name" "$plugin_dir" "$repo_root"; then
+                rm -f "$internal_dest" 2>/dev/null || true
             fi
         done
+
+        local sc sc_name dest
+        for sc in "$scripts_src"/*; do
+            [[ -f "$sc" && -x "$sc" ]] || continue
+            sc_name="$(basename "$sc")"
+            case "$sc_name" in
+                .*|common.sh|bump-version|*.py|*.md) continue ;;
+            esac
+
+            dest="$HOME/.local/bin/$sc_name"
+            if [[ -e "$dest" || -L "$dest" ]]; then
+                if is_undercover_bin_entry "$dest" "$sc_name" "$plugin_dir" "$repo_root"; then
+                    ln -sfn "$sc" "$dest"
+                    printf '%s\n' "$dest" >> "$links_tmp"
+                else
+                    warn "Preserving existing non-undercover entry: $dest"
+                fi
+            else
+                ln -s "$sc" "$dest"
+                printf '%s\n' "$dest" >> "$links_tmp"
+            fi
+        done
+
+        if [[ -s "$links_tmp" ]]; then
+            sort -u "$links_tmp" > "$STATE_DIR/installed_bin_links"
+        fi
+        rm -f "$links_tmp"
     fi
 
     # 5. Initialize settings if not already present

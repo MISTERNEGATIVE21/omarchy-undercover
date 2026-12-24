@@ -25,9 +25,9 @@ if [[ -n "${SCRIPT_DIR:-}" && -d "${SCRIPT_DIR}" ]]; then
     if [[ ":$PATH:" != *":${SCRIPT_DIR}:"* ]]; then
         PATH="${SCRIPT_DIR}:${PATH}"
     fi
-    if [[ ! -x "$HOME/.local/bin/omarchy-undercover" && -f "${SCRIPT_DIR}/omarchy-undercover" ]]; then
+    if [[ ! -e "$HOME/.local/bin/omarchy-undercover" && ! -L "$HOME/.local/bin/omarchy-undercover" && -f "${SCRIPT_DIR}/omarchy-undercover" ]]; then
         mkdir -p "$HOME/.local/bin"
-        ln -sf "${SCRIPT_DIR}/omarchy-undercover" "$HOME/.local/bin/omarchy-undercover" 2>/dev/null || true
+        ln -s "${SCRIPT_DIR}/omarchy-undercover" "$HOME/.local/bin/omarchy-undercover" 2>/dev/null || true
     fi
 fi
 
@@ -322,10 +322,211 @@ restore_config_dir() {
     local source_dir="$HOME/.config/$dir_name"
 
     if [[ -f "$backup_target_dir/.absent_$dir_name" ]]; then
-        rm -rf "$source_dir"
+        # Never rm -rf an entire user configuration directory; remove only if empty.
+        rmdir "$source_dir" 2>/dev/null || true
     elif [[ -d "$backup_target_dir/$dir_name" ]]; then
-        rm -rf "$source_dir"
-        cp -a "$backup_target_dir/$dir_name" "$source_dir"
+        # Merge backed-up files into $source_dir without deleting files added since the backup.
+        mkdir -p "$source_dir"
+        cp -a --remove-destination "$backup_target_dir/$dir_name/." "$source_dir/" 2>/dev/null || true
+    fi
+}
+
+# Exact bar-widget IDs shipped in widgets/*.qml (never match arbitrary mac-/win11- prefixes)
+UNDERCOVER_WIDGET_IDS_JQ='["mac-apple","mac-appmenu","mac-battery","mac-bluetooth","mac-clock","mac-controlcenter","mac-dock","mac-hiddenbar","mac-siri","mac-sound","mac-spotlight","mac-stagemanager","mac-wifi","win11-actioncenter","win11-clock","win11-copilot","win11-search","win11-showdesktop","win11-start","win11-taskbar","win11-taskview","win11-weather"]'
+
+# Return 0 only if shell.json contains an actual omarchy-undercover bar widget entry.
+shell_json_has_camouflage_widgets() {
+    local shell_json="$1"
+    [[ -f "$shell_json" ]] || return 1
+    command_exists jq || return 1
+
+    jq -e --argjson ids "$UNDERCOVER_WIDGET_IDS_JQ" '
+        [(.bar.layout // {})[]? | arrays | .[]? | objects
+         | select(
+             ((.id // "") as $id | $ids | index($id)) != null
+             and ((.source // "") == "" or ((.source // "") | test("(omarchy-undercover|plugins/undercover)/widgets/")))
+           )]
+        | length > 0
+    ' "$shell_json" >/dev/null 2>&1
+}
+
+# Strip only actual omarchy-undercover camouflage widget objects from .bar.layout,
+# leaving all unrelated plugins, string arrays, and third-party IDs intact.
+shell_json_strip_camouflage_widgets() {
+    local src="$1"
+    local dst="$2"
+    [[ -f "$src" ]] || return 1
+    command_exists jq || return 1
+
+    jq --argjson ids "$UNDERCOVER_WIDGET_IDS_JQ" '
+        ([(.bar.layout // {})[]? | arrays | .[]? | objects
+          | select(
+              ((.id // "") as $id | $ids | index($id)) != null
+              and ((.source // "") == "" or ((.source // "") | test("(omarchy-undercover|plugins/undercover)/widgets/")))
+            )] | length > 0) as $tainted
+        | .bar.layout = (
+            (.bar.layout // {}) | with_entries(
+              if (.value | type) == "array" then
+                .value |= map(
+                  if (type == "object")
+                     and (((.id // "") as $id | $ids | index($id)) != null)
+                     and ((.source // "") == "" or ((.source // "") | test("(omarchy-undercover|plugins/undercover)/widgets/")))
+                  then empty
+                  else . end
+                )
+              else . end
+            )
+          )
+        | if $tainted then
+            .bar.transparent = false
+            | .bar.position = "top"
+            | if (.bar.centerAnchor // "") == "" then .bar.centerAnchor = "omarchy.clock" else . end
+          else
+            .
+          end
+    ' "$src" > "$dst" 2>/dev/null
+}
+
+# Snapshot a single managed config file relative to base_dir (default: ~/.config)
+snapshot_managed_file() {
+    local rel_path="$1"
+    local snapshot_dir="$2"
+    local base_dir="${3:-$HOME/.config}"
+
+    if [[ -z "$rel_path" || "$rel_path" == /* || "$rel_path" == *".."* || "$rel_path" == *"\\"* ]]; then
+        return 1
+    fi
+
+    local src="$base_dir/$rel_path"
+    local marker_name="${rel_path//\//_}"
+    local absent_dir="$snapshot_dir/.absent"
+
+    if [[ -e "$src" || -L "$src" ]]; then
+        mkdir -p "$snapshot_dir/$(dirname "$rel_path")"
+        cp -a --remove-destination "$src" "$snapshot_dir/$rel_path"
+        rm -f "$absent_dir/$marker_name"
+    else
+        mkdir -p "$absent_dir"
+        touch "$absent_dir/$marker_name"
+        rm -f "$snapshot_dir/$rel_path"
+    fi
+}
+
+# Restore a single managed config file from snapshot_dir (or optional fallback_dir),
+# without deleting or overwriting unrelated files in the parent directory.
+restore_managed_file() {
+    local rel_path="$1"
+    local snapshot_dir="$2"
+    local base_dir="${3:-$HOME/.config}"
+    local fallback_dir="${4:-}"
+    local fallback_rel="${5:-$rel_path}"
+
+    if [[ -z "$rel_path" || "$rel_path" == /* || "$rel_path" == *".."* || "$rel_path" == *"\\"* ]]; then
+        return 1
+    fi
+
+    local dst="$base_dir/$rel_path"
+    local marker_name="${rel_path//\//_}"
+
+    if [[ -n "$snapshot_dir" && ( -e "$snapshot_dir/$rel_path" || -L "$snapshot_dir/$rel_path" ) ]]; then
+        mkdir -p "$(dirname "$dst")"
+        cp -a --remove-destination "$snapshot_dir/$rel_path" "$dst"
+        return 0
+    elif [[ -n "$snapshot_dir" && -f "$snapshot_dir/.absent/$marker_name" ]]; then
+        rm -f "$dst"
+        local parent
+        parent=$(dirname "$dst")
+        if [[ "$parent" != "$base_dir" && "$parent" != "/" ]]; then
+            rmdir "$parent" 2>/dev/null || true
+        fi
+        return 0
+    fi
+
+    if [[ -n "$fallback_dir" && ( -e "$fallback_dir/$fallback_rel" || -L "$fallback_dir/$fallback_rel" ) ]]; then
+        mkdir -p "$(dirname "$dst")"
+        cp -a --remove-destination "$fallback_dir/$fallback_rel" "$dst"
+        return 0
+    fi
+
+    return 1
+}
+
+# Return 0 only if dest is a symlink owned by omarchy-undercover.
+# Never treats regular files, directories, or unrelated symlinks as owned.
+is_undercover_bin_entry() {
+    local dest="$1"
+    local name="${2:-$(basename "$dest")}"
+    local plugin_dir="${3:-}"
+    local repo_root="${4:-}"
+
+    [[ -L "$dest" ]] || return 1
+
+    local raw_target resolved_target
+    raw_target=$(readlink "$dest" 2>/dev/null || true)
+    resolved_target=$(readlink -m "$dest" 2>/dev/null || readlink -f "$dest" 2>/dev/null || true)
+
+    local cand
+    for cand in "$raw_target" "$resolved_target"; do
+        [[ -n "$cand" ]] || continue
+        if [[ -n "$plugin_dir" ]]; then
+            local p_real
+            p_real=$(readlink -m "$plugin_dir/scripts/$name" 2>/dev/null || true)
+            if [[ "$cand" == "$plugin_dir/scripts/$name" || ( -n "$p_real" && "$cand" == "$p_real" ) ]]; then
+                return 0
+            fi
+        fi
+        if [[ -n "$repo_root" ]]; then
+            local r_real
+            r_real=$(readlink -m "$repo_root/scripts/$name" 2>/dev/null || true)
+            if [[ "$cand" == "$repo_root/scripts/$name" || ( -n "$r_real" && "$cand" == "$r_real" ) ]]; then
+                return 0
+            fi
+        fi
+        case "$cand" in
+            */omarchy-undercover/scripts/"$name"|*/plugins/undercover/scripts/"$name"|/usr/share/omarchy-undercover/scripts/"$name")
+                return 0
+                ;;
+        esac
+        if [[ "$cand" == */scripts/"$name" ]]; then
+            local cand_root
+            cand_root=$(dirname "$(dirname "$cand")")
+            if [[ -f "$cand_root/manifest.json" ]] && command_exists jq; then
+                if [[ "$(jq -r '.id // empty' "$cand_root/manifest.json" 2>/dev/null || true)" == "omarchy-undercover" ]]; then
+                    return 0
+                fi
+            fi
+        fi
+    done
+
+    return 1
+}
+
+# Remove only ~/.local/bin symlinks verified to belong to omarchy-undercover.
+cleanup_undercover_bin_links() {
+    local plugin_dir="${1:-}"
+    local repo_root="${2:-}"
+    local state_dir="${3:-}"
+    local bin_dir="$HOME/.local/bin"
+
+    [[ -d "$bin_dir" ]] || return 0
+
+    local entry name
+    for entry in "$bin_dir"/*; do
+        [[ -L "$entry" ]] || continue
+        name=$(basename "$entry")
+        if is_undercover_bin_entry "$entry" "$name" "$plugin_dir" "$repo_root"; then
+            rm -f "$entry" 2>/dev/null || true
+        fi
+    done
+
+    if [[ -n "$state_dir" && -f "$state_dir/installed_bin_links" ]]; then
+        while IFS= read -r recorded; do
+            [[ -n "$recorded" && -L "$recorded" ]] || continue
+            name=$(basename "$recorded")
+            if is_undercover_bin_entry "$recorded" "$name" "$plugin_dir" "$repo_root"; then
+                rm -f "$recorded" 2>/dev/null || true
+            fi
+        done < "$state_dir/installed_bin_links"
     fi
 }
 

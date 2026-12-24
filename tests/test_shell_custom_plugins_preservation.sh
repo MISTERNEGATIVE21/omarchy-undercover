@@ -308,7 +308,7 @@ if jq -e '.disabledPlugins // [] | index("omarchy-undercover")' "$RESTORED_JSON"
 fi
 echo "✔ Post-install plugin changes, bar settings, and exact omarchy-undercover position preserved."
 
-echo "=== 7. Testing tainted mac- shell.json sanitization keeps omarchy-undercover ==="
+echo "=== 7. Testing tainted mac- shell.json sanitization keeps omarchy-undercover & unrelated mac-/win11- plugins ==="
 cat << 'EOF' > "$HOME/.config/omarchy/shell.json.tainted"
 {
   "version": 1,
@@ -317,12 +317,12 @@ cat << 'EOF' > "$HOME/.config/omarchy/shell.json.tainted"
     "transparent": true,
     "centerAnchor": "",
     "layout": {
-      "left": [ { "id": "omarchy.menu" }, { "id": "mac-apple" } ],
+      "left": [ { "id": "omarchy.menu" }, { "id": "mac-apple" }, { "id": "win11-notes" } ],
       "center": [ { "id": "omarchy-undercover" }, { "id": "omarchy.clock" } ],
-      "right": [ { "id": "mac-battery" }, { "id": "omarchy.tray" } ]
+      "right": [ { "id": "mac-battery" }, { "id": "mac-apple", "source": "~/.config/omarchy/plugins/other/Apple.qml" }, { "id": "omarchy.tray" } ]
     }
   },
-  "plugins": [ "omarchy-undercover", "mac-helper" ],
+  "plugins": [ "omarchy-undercover", "mac-helper", "win11-notes" ],
   "disabledPlugins": [ "omarchy-undercover" ]
 }
 EOF
@@ -343,8 +343,23 @@ bash -c "
   restore_shell_from_baseline ''
 "
 
-if grep -qE "mac-apple|mac-battery|mac-helper" "$RESTORED_JSON"; then
-  echo "FAIL: mac-* entries survived sanitization!" >&2
+if jq -e '[.bar.layout[]? | arrays | .[]? | objects | select((.id == "mac-apple" and (.source // "") == "") or .id == "mac-battery")] | length > 0' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: undercover camouflage widget entries survived sanitization!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if ! jq -e '.plugins | index("mac-helper") and index("win11-notes")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: sanitize stripped unrelated third-party mac-helper/win11-notes plugin IDs!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if ! jq -e '[.bar.layout.left[]?.id] | index("win11-notes")' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: sanitize stripped unrelated third-party win11-notes widget!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+if ! jq -e '[.bar.layout.right[]? | select(.id == "mac-apple" and .source == "~/.config/omarchy/plugins/other/Apple.qml")] | length == 1' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: sanitize stripped non-undercover widget sharing id mac-apple with external source!" >&2
   cat "$RESTORED_JSON" >&2
   exit 1
 fi
@@ -368,7 +383,7 @@ if [[ "$(jq -r '.bar.transparent' "$RESTORED_JSON")" != "false" ]]; then
   cat "$RESTORED_JSON" >&2
   exit 1
 fi
-echo "✔ Tainted sanitization strips only mac-/win11- entries and keeps omarchy-undercover enabled in place."
+echo "✔ Tainted sanitization strips only exact undercover widgets, preserves unrelated mac-/win11- plugins, and keeps omarchy-undercover enabled in place."
 
 echo "=== 8. Testing mac-dock FileView does not use nonexistent .exists property ==="
 if grep -qE "(stateWatcher|settingsWatcher)\.exists" "$REPO_DIR/configs/quickshell/mac-dock/shell.qml" "$REPO_DIR/widgets/mac-dock.qml"; then
