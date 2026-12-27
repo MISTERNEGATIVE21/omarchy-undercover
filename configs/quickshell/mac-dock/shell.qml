@@ -285,7 +285,7 @@ ShellRoot {
 
     FileView {
       id: appsJsonFile
-      path: dockWindow.pluginDir + "/apps.json"
+      path: (Quickshell.env("XDG_CACHE_HOME") || (dockWindow.homeDir + "/.cache")) + "/omarchy-undercover/apps.json"
       watchChanges: false
       printErrors: false
       onLoaded: {
@@ -301,7 +301,7 @@ ShellRoot {
 
     FileView {
       id: fallbackAppsJson
-      path: dockWindow.homeDir + "/omarchy-undercover/apps.json"
+      path: dockWindow.pluginDir + "/apps.json"
       watchChanges: false
       printErrors: false
       onLoaded: {

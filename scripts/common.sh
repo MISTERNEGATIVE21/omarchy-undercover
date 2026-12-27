@@ -50,11 +50,71 @@ error() {
 
 command_exists() { command -v "$1" &>/dev/null; }
 
-# Prevents Quickshell logging from exhausting tmpfs $XDG_RUNTIME_DIR (/run/user/1000)
+# Copy src to dst only when content differs, avoiding spurious inotify/watcher reloads
+copy_if_changed() {
+    local src="$1" dst="$2"
+    [[ -f "$src" ]] || return 1
+    if [[ -f "$dst" ]] && cmp -s "$src" "$dst"; then
+        return 0
+    fi
+    mkdir -p "$(dirname "$dst")"
+    cp -f "$src" "$dst"
+}
+
+# Prevents Quickshell logging and dead session dirs from exhausting tmpfs $XDG_RUNTIME_DIR
 cleanup_runtime_dir() {
     local rtd="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-    if [[ -d "$rtd/quickshell/by-id" ]]; then
-        find "$rtd/quickshell/by-id" -type f \( -name "log.log" -o -name "log.qslog" \) -size +10M -exec truncate -s 0 {} + 2>/dev/null || true
+    local by_id="$rtd/quickshell/by-id"
+    if [[ -d "$by_id" ]] && command_exists python3; then
+        python3 - "$by_id" <<'PY' 2>/dev/null || true
+import os, shutil, sys, time
+by_id = sys.argv[1]
+prefix = by_id.rstrip("/") + "/"
+active = set()
+for pid in os.listdir("/proc"):
+    if not pid.isdigit():
+        continue
+    fd_dir = f"/proc/{pid}/fd"
+    try:
+        fds = os.listdir(fd_dir)
+    except OSError:
+        continue
+    for fd in fds:
+        try:
+            target = os.readlink(f"{fd_dir}/{fd}")
+        except OSError:
+            continue
+        if target.startswith(prefix):
+            sid = target[len(prefix):].split("/", 1)[0]
+            if sid:
+                active.add(sid)
+now = time.time()
+for sid in os.listdir(by_id):
+    d = os.path.join(by_id, sid)
+    if not os.path.isdir(d):
+        continue
+    if sid in active:
+        for fn in ("log.log", "log.qslog"):
+            p = os.path.join(d, fn)
+            try:
+                if os.path.isfile(p) and os.path.getsize(p) > 10 * 1024 * 1024:
+                    with open(p, "w"):
+                        pass
+            except OSError:
+                pass
+    else:
+        try:
+            if now - os.path.getmtime(d) > 600:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+PY
+    elif [[ -d "$by_id" ]]; then
+        find "$by_id" -type f \( -name "log.log" -o -name "log.qslog" \) -size +10M -exec truncate -s 0 {} + 2>/dev/null || true
+    fi
+    local bg_cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/background-transitions"
+    if [[ -d "$bg_cache" ]]; then
+        find "$bg_cache" -maxdepth 1 -type f -mmin +60 -delete 2>/dev/null || true
     fi
 }
 
@@ -1024,10 +1084,13 @@ enable_undercover_hyprland() {
         plugin_root="$HOME/.config/omarchy/plugins/undercover"
     fi
 
-    # Synchronize configs to installed plugin directory so both locations stay aligned
+    # Synchronize configs to installed plugin directory only when changed (avoids reload storms)
     if [[ -d "$plugin_root" && "$plugin_root" != "$HOME/.config/omarchy/plugins/omarchy-undercover" ]]; then
-        mkdir -p "$HOME/.config/omarchy/plugins/omarchy-undercover/configs/hypr"
-        cp -f "$plugin_root/configs/hypr/"*.lua "$HOME/.config/omarchy/plugins/omarchy-undercover/configs/hypr/" 2>/dev/null || true
+        local lua_file
+        for lua_file in "$plugin_root/configs/hypr/"*.lua; do
+            [[ -f "$lua_file" ]] || continue
+            copy_if_changed "$lua_file" "$HOME/.config/omarchy/plugins/omarchy-undercover/configs/hypr/$(basename "$lua_file")"
+        done
     fi
 
     mkdir -p "$toggles_dir"
@@ -1040,7 +1103,7 @@ enable_undercover_hyprland() {
         src_toggle="${SCRIPT_DIR}/../configs/hypr/undercover.lua"
     fi
     if [[ -n "$src_toggle" ]]; then
-        cp -f "$src_toggle" "$toggles_dir/undercover.lua"
+        copy_if_changed "$src_toggle" "$toggles_dir/undercover.lua"
         chmod 644 "$toggles_dir/undercover.lua"
     fi
 

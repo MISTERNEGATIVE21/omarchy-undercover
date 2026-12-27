@@ -119,47 +119,46 @@ fi
 
 shopt -s nullglob
 
-# 5. Synchronize to installed plugin if exists
+# 6. Synchronize only changed files to installed plugin to avoid reload storms
+copy_if_changed() {
+    local src="$1" dst="$2"
+    [[ -f "$src" ]] || return 0
+    if [[ -f "$dst" ]] && cmp -s "$src" "$dst"; then
+        return 0
+    fi
+    mkdir -p "$(dirname "$dst")"
+    cp -f "$src" "$dst"
+}
+
+sync_tree_changed() {
+    local src_dir="$1" dst_dir="$2"
+    [[ -d "$src_dir" ]] || return 0
+    if command -v rsync >/dev/null 2>&1; then
+        mkdir -p "$dst_dir"
+        rsync -a --checksum --exclude='__pycache__' --exclude='*.pyc' --exclude='.git' "$src_dir/" "$dst_dir/" >/dev/null 2>&1 || true
+        return 0
+    fi
+    local f rel
+    while IFS= read -r -d '' f; do
+        rel="${f#"$src_dir"/}"
+        copy_if_changed "$f" "$dst_dir/$rel"
+    done < <(find "$src_dir" -type f -not -path '*/__pycache__/*' -not -name '*.pyc' -print0)
+}
+
 INSTALLED_PLUGIN="${HOME}/.config/omarchy/plugins/omarchy-undercover"
 if [[ -d "$INSTALLED_PLUGIN" && "$(realpath -q "$INSTALLED_PLUGIN" 2>/dev/null)" != "$(realpath -q "$REPO_DIR" 2>/dev/null)" ]]; then
     echo -e "\n${BOLD}${BLUE}Syncing changes to installed plugin:${NC} ${INSTALLED_PLUGIN}"
-    cp -f "${REPO_DIR}/manifest.json" "${INSTALLED_PLUGIN}/manifest.json" 2>/dev/null || true
-    cp -f "${REPO_DIR}/omarchy-undercover.spec" "${INSTALLED_PLUGIN}/omarchy-undercover.spec" 2>/dev/null || true
-    cp -f "${REPO_DIR}/PKGBUILD" "${INSTALLED_PLUGIN}/PKGBUILD" 2>/dev/null || true
-    cp -f "${REPO_DIR}/Widget.qml" "${INSTALLED_PLUGIN}/Widget.qml" 2>/dev/null || true
-    cp -f "${REPO_DIR}/Panel.qml" "${INSTALLED_PLUGIN}/Panel.qml" 2>/dev/null || true
-    cp -f "${REPO_DIR}/Service.qml" "${INSTALLED_PLUGIN}/Service.qml" 2>/dev/null || true
-    [[ ! -f "${INSTALLED_PLUGIN}/settings.conf" ]] && cp -f "${REPO_DIR}/settings.conf" "${INSTALLED_PLUGIN}/settings.conf" 2>/dev/null || true
-    [[ -f "${REPO_DIR}/defaults.json" ]] && cp -f "${REPO_DIR}/defaults.json" "${INSTALLED_PLUGIN}/defaults.json" 2>/dev/null || true
-    [[ ! -f "${INSTALLED_PLUGIN}/apps.json" && -f "${REPO_DIR}/apps.json" ]] && cp -f "${REPO_DIR}/apps.json" "${INSTALLED_PLUGIN}/apps.json" 2>/dev/null || true
-    if [[ -d "${REPO_DIR}/assets" ]]; then
-        mkdir -p "${INSTALLED_PLUGIN}/assets"
-        cp -rf "${REPO_DIR}/assets"/* "${INSTALLED_PLUGIN}/assets/" 2>/dev/null || true
-    fi
-    if [[ -d "${REPO_DIR}/bin" ]]; then
-        mkdir -p "${INSTALLED_PLUGIN}/bin"
-        cp -rf "${REPO_DIR}/bin"/* "${INSTALLED_PLUGIN}/bin/" 2>/dev/null || true
-    fi
-    if [[ -d "${REPO_DIR}/configs" ]]; then
-        mkdir -p "${INSTALLED_PLUGIN}/configs"
-        cp -rf "${REPO_DIR}/configs"/* "${INSTALLED_PLUGIN}/configs/" 2>/dev/null || true
-    fi
-    if [[ -d "${REPO_DIR}/lib" ]]; then
-        mkdir -p "${INSTALLED_PLUGIN}/lib"
-        cp -rf "${REPO_DIR}/lib"/* "${INSTALLED_PLUGIN}/lib/" 2>/dev/null || true
-    fi
-    if [[ -d "${REPO_DIR}/scripts" ]]; then
-        mkdir -p "${INSTALLED_PLUGIN}/scripts"
-        cp -rf "${REPO_DIR}/scripts"/* "${INSTALLED_PLUGIN}/scripts/" 2>/dev/null || true
-    fi
+    for f in manifest.json omarchy-undercover.spec PKGBUILD Widget.qml Panel.qml Service.qml defaults.json; do
+        copy_if_changed "${REPO_DIR}/$f" "${INSTALLED_PLUGIN}/$f"
+    done
+    [[ ! -f "${INSTALLED_PLUGIN}/settings.conf" ]] && copy_if_changed "${REPO_DIR}/settings.conf" "${INSTALLED_PLUGIN}/settings.conf"
+    for d in assets bin configs lib scripts widgets; do
+        sync_tree_changed "${REPO_DIR}/$d" "${INSTALLED_PLUGIN}/$d"
+    done
     if [[ -f "${INSTALLED_PLUGIN}/omarchy-undercover-settings" ]]; then
-        cp -f "${REPO_DIR}/scripts/omarchy-undercover-settings" "${INSTALLED_PLUGIN}/omarchy-undercover-settings" 2>/dev/null || true
+        copy_if_changed "${REPO_DIR}/scripts/omarchy-undercover-settings" "${INSTALLED_PLUGIN}/omarchy-undercover-settings"
     fi
-    if [[ -d "${REPO_DIR}/widgets" ]]; then
-        mkdir -p "${INSTALLED_PLUGIN}/widgets"
-        cp -rf "${REPO_DIR}/widgets"/* "${INSTALLED_PLUGIN}/widgets/" 2>/dev/null || true
-    fi
-    echo -e "  ${GREEN}✓${NC} Synced to installed plugin directory"
+    echo -e "  ${GREEN}✓${NC} Synced changed files to installed plugin directory"
 fi
 
 # 8. Run plugin schema validation

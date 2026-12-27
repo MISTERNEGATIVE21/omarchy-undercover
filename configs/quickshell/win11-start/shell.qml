@@ -125,18 +125,19 @@ ShellRoot {
     // Dynamic System Applications Catalog (Discovered from XDG .desktop files)
     property var allAppsList: []
 
-    // Background App Indexer
+    // Background App Indexer (skips full scan if cache is <5 min old)
     Process {
       id: appIndexer
-      command: [startWindow.pluginDir + "/scripts/omarchy-undercover-scan-apps"]
+      command: [startWindow.pluginDir + "/scripts/omarchy-undercover-scan-apps", "--if-stale"]
       running: true
     }
 
-    // Reactive Watcher on apps.json
+    // Reactive Watcher on apps.json in XDG cache (outside watched plugin dir)
     FileView {
       id: appsWatcher
-      path: startWindow.pluginDir + "/apps.json"
+      path: (Quickshell.env("XDG_CACHE_HOME") || (startWindow.homeDir + "/.cache")) + "/omarchy-undercover/apps.json"
       watchChanges: true
+      printErrors: false
       onLoaded: {
         try {
           var parsed = JSON.parse(text())
@@ -153,6 +154,26 @@ ShellRoot {
             startWindow.allAppsList = parsed
           }
         } catch(e) {}
+      }
+      onLoadFailed: {
+        fallbackAppsWatcher.reload()
+      }
+    }
+
+    FileView {
+      id: fallbackAppsWatcher
+      path: startWindow.pluginDir + "/apps.json"
+      watchChanges: false
+      printErrors: false
+      onLoaded: {
+        if (!startWindow.allAppsList || startWindow.allAppsList.length === 0) {
+          try {
+            var parsed = JSON.parse(text())
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              startWindow.allAppsList = parsed
+            }
+          } catch(e) {}
+        }
       }
     }
 

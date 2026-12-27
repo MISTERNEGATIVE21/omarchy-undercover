@@ -478,7 +478,7 @@ BarWidget {
 
   FileView {
     id: stateWatcher
-    path: root.configDir + "/state"
+    path: (Quickshell.env("XDG_STATE_HOME") || (root.homeDir + "/.local/state")) + "/omarchy/undercover/state"
     watchChanges: true
     printErrors: false
     onLoaded: {

@@ -9,8 +9,9 @@ import os
 import glob
 import json
 import sys
+import time
 
-def scan_apps():
+def scan_apps(max_age_sec=0):
     home = os.path.expanduser("~")
     script_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if os.path.isfile(os.path.join(script_parent, "manifest.json")):
@@ -21,8 +22,19 @@ def scan_apps():
         config_dir = os.path.join(home, ".config", "omarchy", "plugins", "undercover")
     else:
         config_dir = os.path.join(home, ".config", "omarchy", "plugins", "omarchy-undercover")
-    os.makedirs(config_dir, exist_ok=True)
-    out_file = os.path.join(config_dir, "apps.json")
+    cache_home = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
+    cache_dir = os.path.join(cache_home, "omarchy-undercover")
+    os.makedirs(cache_dir, exist_ok=True)
+    # Write app index to XDG cache (outside the watched plugin dir) so scans never trigger shell reloads
+    out_file = os.path.join(cache_dir, "apps.json")
+
+    if max_age_sec > 0 and os.path.isfile(out_file):
+        try:
+            age = time.time() - os.path.getmtime(out_file)
+            if age < max_age_sec and os.path.getsize(out_file) > 2:
+                return -1
+        except OSError:
+            pass
 
     app_dirs = [
         "/usr/share/applications",
@@ -120,11 +132,26 @@ def scan_apps():
 
     apps.sort(key=lambda x: x["name"].lower())
 
-    with open(out_file, "w", encoding="utf-8") as fp:
-        json.dump(apps, fp, indent=2)
+    payload = json.dumps(apps, indent=2)
+    existing = ""
+    if os.path.isfile(out_file):
+        try:
+            with open(out_file, "r", encoding="utf-8") as fp:
+                existing = fp.read()
+        except Exception:
+            existing = ""
+    if payload != existing:
+        tmp_file = out_file + ".tmp"
+        with open(tmp_file, "w", encoding="utf-8") as fp:
+            fp.write(payload)
+        os.replace(tmp_file, out_file)
 
     return len(apps)
 
 if __name__ == "__main__":
-    count = scan_apps()
-    print(f"Indexed {count} system applications into official plugin database")
+    max_age = 300 if "--if-stale" in sys.argv[1:] else 0
+    count = scan_apps(max_age_sec=max_age)
+    if count >= 0:
+        print(f"Indexed {count} system applications into XDG cache")
+    else:
+        print("App cache is fresh; skipping scan")

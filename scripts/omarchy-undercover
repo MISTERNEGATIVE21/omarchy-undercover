@@ -960,12 +960,14 @@ disable_stock_lock_and_idle() {
     # - omarchy.idle owns the idle timeout deadlines and automatically executes omarchy-system-lock.
     # - omarchy.lock owns the compositor-level ext-session-lock-v1 PAM security boundary.
     # Neither may ever be disabled, bypassed, or mocked by layer overlays.
-    if command_exists omarchy-shell; then
-        omarchy-shell shell setPluginEnabled omarchy.lock true 2>/dev/null || true
-        omarchy-shell shell setPluginEnabled omarchy.idle true 2>/dev/null || true
-    elif command_exists omarchy; then
-        omarchy plugin enable omarchy.lock 2>/dev/null || true
-        omarchy plugin enable omarchy.idle 2>/dev/null || true
+    if [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]]; then
+        if command_exists omarchy-shell; then
+            omarchy-shell shell setPluginEnabled omarchy.lock true 2>/dev/null || true
+            omarchy-shell shell setPluginEnabled omarchy.idle true 2>/dev/null || true
+        elif command_exists omarchy; then
+            omarchy plugin enable omarchy.lock 2>/dev/null || true
+            omarchy plugin enable omarchy.idle 2>/dev/null || true
+        fi
     fi
 
     # 4. Directly verify ~/.config/omarchy/shell.json has neither omarchy.lock nor omarchy.idle in disabledPlugins
@@ -978,7 +980,7 @@ disable_stock_lock_and_idle() {
                 modified=1
             fi
         done
-        if (( modified )) && command_exists omarchy-shell; then
+        if (( modified )) && [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]] && command_exists omarchy-shell; then
             omarchy-shell shell reloadConfig 2>/dev/null || true
         fi
     fi
@@ -998,12 +1000,14 @@ restore_stock_lock_and_idle() {
     fi
 
     # 2. Cleanly toggle back on official lock screen and idle plugins
-    if command_exists omarchy-shell; then
-        omarchy-shell shell setPluginEnabled omarchy.lock true 2>/dev/null || true
-        omarchy-shell shell setPluginEnabled omarchy.idle true 2>/dev/null || true
-    elif command_exists omarchy; then
-        omarchy plugin enable omarchy.lock 2>/dev/null || true
-        omarchy plugin enable omarchy.idle 2>/dev/null || true
+    if [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]]; then
+        if command_exists omarchy-shell; then
+            omarchy-shell shell setPluginEnabled omarchy.lock true 2>/dev/null || true
+            omarchy-shell shell setPluginEnabled omarchy.idle true 2>/dev/null || true
+        elif command_exists omarchy; then
+            omarchy plugin enable omarchy.lock 2>/dev/null || true
+            omarchy plugin enable omarchy.idle 2>/dev/null || true
+        fi
     fi
 
     # 3. Directly check and remove disabledPlugins from ~/.config/omarchy/shell.json if needed
@@ -1016,7 +1020,7 @@ restore_stock_lock_and_idle() {
                 modified=1
             fi
         done
-        if (( modified )) && command_exists omarchy-shell; then
+        if (( modified )) && [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]] && command_exists omarchy-shell; then
             omarchy-shell shell reloadConfig 2>/dev/null || true
         fi
     fi
@@ -1027,14 +1031,16 @@ restore_stock_lock_and_idle() {
 hide_stock_omarchy_dock() {
     echo -e "\e[32m✔\e[0m  Suppressing official Omarchy floating dock for undercover mode..."
 
-    # 1. Disable via Omarchy shell IPC if shell is running
-    if command_exists omarchy-shell; then
-        omarchy-shell -q shell setPluginEnabled omarchy.dock false 2>/dev/null || true
-    fi
+    if [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]]; then
+        # 1. Disable via Omarchy shell IPC if shell is running
+        if command_exists omarchy-shell; then
+            omarchy-shell -q shell setPluginEnabled omarchy.dock false 2>/dev/null || true
+        fi
 
-    # 2. Disable via Omarchy plugin CLI
-    if command_exists omarchy; then
-        omarchy plugin disable omarchy.dock 2>/dev/null || true
+        # 2. Disable via Omarchy plugin CLI
+        if command_exists omarchy; then
+            omarchy plugin disable omarchy.dock 2>/dev/null || true
+        fi
     fi
 
     # 3. Directly ensure ~/.config/omarchy/shell.json has omarchy.dock in disabledPlugins
@@ -1046,7 +1052,7 @@ hide_stock_omarchy_dock() {
     fi
 
     # 4. Request Omarchy shell to rescan plugins and drop disabled service instances
-    if command_exists omarchy-shell; then
+    if [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]] && command_exists omarchy-shell; then
         omarchy-shell -q shell rescanPlugins 2>/dev/null || true
         omarchy-shell -q shell reloadConfig 2>/dev/null || true
     fi
@@ -1075,11 +1081,13 @@ restore_stock_omarchy_dock() {
     fi
 
     if [[ "$prev_dock" != "disabled" ]]; then
-        if command_exists omarchy-shell; then
-            omarchy-shell -q shell setPluginEnabled omarchy.dock true 2>/dev/null || true
-        fi
-        if command_exists omarchy; then
-            omarchy plugin enable omarchy.dock 2>/dev/null || true
+        if [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]]; then
+            if command_exists omarchy-shell; then
+                omarchy-shell -q shell setPluginEnabled omarchy.dock true 2>/dev/null || true
+            fi
+            if command_exists omarchy; then
+                omarchy plugin enable omarchy.dock 2>/dev/null || true
+            fi
         fi
 
         # Remove omarchy.dock from disabledPlugins in ~/.config/omarchy/shell.json
@@ -1087,7 +1095,7 @@ restore_stock_omarchy_dock() {
         if [[ -f "$shell_json" ]] && command_exists jq; then
             if jq -e '.disabledPlugins // [] | index("omarchy.dock")' "$shell_json" >/dev/null 2>&1; then
                 jq '.disabledPlugins = ((.disabledPlugins // []) - ["omarchy.dock"]) | if (.disabledPlugins | length) == 0 then del(.disabledPlugins) else . end' "$shell_json" > "$shell_json.tmp" && mv "$shell_json.tmp" "$shell_json"
-                if command_exists omarchy-shell; then
+                if [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]] && command_exists omarchy-shell; then
                     omarchy-shell -q shell rescanPlugins 2>/dev/null || true
                     omarchy-shell -q shell reloadConfig 2>/dev/null || true
                 fi
@@ -1132,7 +1140,7 @@ transition_overlay_write_json() {
 
 transition_overlay_start() {
     local mode="$1" variant="${2:-dark}" status="${3:-}"
-    if (( _TRANSITION_OVERLAY_ACTIVE )); then
+    if (( _TRANSITION_OVERLAY_ACTIVE )) || pgrep -f "quickshell.*transition-overlay" >/dev/null 2>&1; then
         transition_overlay_update "$status"
         return 0
     fi
@@ -1236,10 +1244,10 @@ switch_to_mac() {
     write_setting "LAST_UNDERCOVER_MODE" "mac-$variant"
     rm -f "$HOME/.local/state/omarchy/toggles/bar-off" 2>/dev/null || true
 
-    # Toggle off official stock lock screen and idle daemon (so Undercover takes over)
+    # Toggle off official stock lock screen and idle daemon (defer shell reload until end of switch)
     transition_overlay_update "Applying macOS appearance & theme..."
-    disable_stock_lock_and_idle
-    hide_stock_omarchy_dock
+    UNDERCOVER_DEFER_RELOAD=1 disable_stock_lock_and_idle
+    UNDERCOVER_DEFER_RELOAD=1 hide_stock_omarchy_dock
 
     sync_undercover_themes
     mkdir -p "$HOME/.local/state/omarchy/theme-backgrounds"
@@ -1381,8 +1389,8 @@ switch_to_win11() {
     write_setting "LAST_UNDERCOVER_MODE" "win11-$variant"
     rm -f "$HOME/.local/state/omarchy/toggles/bar-off" 2>/dev/null || true
     transition_overlay_update "Applying Windows 11 appearance & theme..."
-    disable_stock_lock_and_idle
-    hide_stock_omarchy_dock
+    UNDERCOVER_DEFER_RELOAD=1 disable_stock_lock_and_idle
+    UNDERCOVER_DEFER_RELOAD=1 hide_stock_omarchy_dock
 
     local gtk_icon="Fluent-dark"
     local gtk_theme="Win11-Dark"
@@ -1514,8 +1522,8 @@ restore_desktop_state() {
     killall swaybg 2>/dev/null || true
     pkill -x swaybg 2>/dev/null || true
 
-    # Restore official stock lock screen and idle daemon
-    restore_stock_lock_and_idle
+    # Restore official stock lock screen and idle daemon (defer reload until end of restore)
+    UNDERCOVER_DEFER_RELOAD=1 restore_stock_lock_and_idle
 
     # Clear bar-off toggle to ensure default bar is visible
     rm -f "$HOME/.local/state/omarchy/toggles/bar-off" 2>/dev/null || true
@@ -1713,7 +1721,7 @@ EOF
     # 6. Restore shell.json and Folio defaults (defer reload so bar & Hyprland each reload once)
     transition_overlay_update "Bringing back your bar & dock..."
     UNDERCOVER_DEFER_RELOAD=1 restore_shell_from_baseline "$baseline"
-    restore_stock_omarchy_dock
+    UNDERCOVER_DEFER_RELOAD=1 restore_stock_omarchy_dock
     restore_folio_defaults
 
     # 7. Reload bar once and Hyprland once (disable_undercover_hyprland reloads titlebars + Hyprland)
