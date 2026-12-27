@@ -17,7 +17,10 @@ PanelWindow {
     property string clipUrl: ""
     property bool active: false
     property bool isPreview: false
+    property bool isLightMode: false
+    property bool isPrimaryScreen: true
     property bool armed: false
+    property bool focusPrimed: false
 
     Timer {
         id: armingTimer
@@ -28,25 +31,46 @@ PanelWindow {
         }
     }
 
-    readonly property bool shouldPlay: active && clipUrl !== ""
-    readonly property string effectiveSource: {
-        var s = surface.clipUrl;
-        if (!s || s === "") return "";
-        if (!s.startsWith("file://") && !s.startsWith("http://") && !s.startsWith("https://")) {
-            return "file://" + s;
+    // Brief Exclusive prime acquires map-time keyboard focus on Wayland without
+    // hijacking pointer events across monitors (mirrors Omarchy KeyboardPanel).
+    Timer {
+        id: focusPrimeTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            surface.focusPrimed = false;
+            if (surface.active) {
+                inputCatcher.forceActiveFocus();
+            }
         }
-        return s;
     }
+
+    function encodeFileUrl(raw) {
+        var s = String(raw || "").trim();
+        if (s === "") return "";
+        if (s.startsWith("http://") || s.startsWith("https://")) return s;
+        var path = s.startsWith("file://") ? s.substring(7) : s;
+        return "file://" + path.split("/").map(function(seg) {
+            return encodeURIComponent(seg);
+        }).join("/");
+    }
+
+    readonly property bool shouldPlay: active && clipUrl !== ""
+    readonly property string effectiveSource: surface.encodeFileUrl(surface.clipUrl)
     property string currentTime: ""
     property string currentDate: ""
 
     visible: surface.active
-    color: "#000000"
+    color: surface.isLightMode ? "#1c1c1e" : "#000000"
     updatesEnabled: true
 
     WlrLayershell.namespace: "omarchy-mac-screensaver"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: surface.active ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !surface.active
+        ? WlrKeyboardFocus.None
+        : (surface.isPrimaryScreen && surface.focusPrimed
+            ? WlrKeyboardFocus.Exclusive
+            : WlrKeyboardFocus.OnDemand)
     exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -77,7 +101,7 @@ PanelWindow {
     }
 
     function sync() {
-        if (shouldPlay) {
+        if (shouldPlay && surface.effectiveSource !== "" && player.error === MediaPlayer.NoError) {
             if (player.playbackState !== MediaPlayer.PlayingState) {
                 player.play();
             }
@@ -92,6 +116,35 @@ PanelWindow {
         }
     }
 
+    function activateOverlay() {
+        surface.armed = false;
+        surface.focusPrimed = surface.isPrimaryScreen;
+        armingTimer.restart();
+        if (surface.isPrimaryScreen) {
+            focusPrimeTimer.restart();
+        }
+        inputArea.primed = false;
+        surface.updateClock();
+        if (surface.shouldPlay && surface.effectiveSource !== "") {
+            sync();
+        }
+        Qt.callLater(function() {
+            if (surface.active) {
+                inputCatcher.forceActiveFocus();
+            }
+        });
+    }
+
+    function deactivateOverlay() {
+        surface.armed = false;
+        surface.focusPrimed = false;
+        armingTimer.stop();
+        focusPrimeTimer.stop();
+        retryTimer.stop();
+        inputArea.primed = false;
+        player.stop();
+    }
+
     onClipUrlChanged: {
         if (clipUrl === "") {
             player.stop();
@@ -102,53 +155,51 @@ PanelWindow {
 
     onActiveChanged: {
         if (surface.active) {
-            surface.armed = false;
-            armingTimer.restart();
-            inputArea.primed = false;
-            surface.updateClock();
-            player.play();
-            sync();
-            inputCatcher.forceActiveFocus();
+            surface.activateOverlay();
         } else {
-            surface.armed = false;
-            armingTimer.stop();
-            inputArea.primed = false;
-            player.stop();
+            surface.deactivateOverlay();
         }
     }
 
     Component.onCompleted: {
         surface.updateClock();
         if (surface.active) {
-            surface.armed = false;
-            armingTimer.restart();
-            inputArea.primed = false;
-            player.play();
-            sync();
-            inputCatcher.forceActiveFocus();
+            surface.activateOverlay();
         }
     }
 
     Component.onDestruction: {
+        armingTimer.stop();
+        focusPrimeTimer.stop();
+        retryTimer.stop();
         player.stop();
     }
 
-    // Instant Backdrop: Latest macOS wallpaper (Prevents black flash while video decodes)
+    // Instant Backdrop: Matches active macOS light/dark wallpaper (prevents black flash while video decodes)
     Image {
         id: bgFallback
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
-        source: "file://" + (surface.owner ? surface.owner.pluginDir : "") + "/assets/wallpapers/macOS-Dark.jpg"
+        source: surface.encodeFileUrl(
+            (surface.owner ? surface.owner.pluginDir : "")
+            + "/assets/wallpapers/"
+            + (surface.isLightMode ? "macOS-Light.jpg" : "macOS-Dark.jpg")
+        )
         asynchronous: true
         smooth: true
     }
 
-    // Video Layer: Loops continuously
+    // Video Layer: Crossfades smoothly over backdrop once playback starts
     VideoOutput {
         id: videoOut
         anchors.fill: parent
         fillMode: VideoOutput.PreserveAspectCrop
-        visible: player.playbackState === MediaPlayer.PlayingState
+        opacity: player.playbackState === MediaPlayer.PlayingState ? 1.0 : 0.0
+        visible: opacity > 0.01
+
+        Behavior on opacity {
+            NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+        }
     }
 
     MediaPlayer {
@@ -180,8 +231,8 @@ PanelWindow {
         }
 
         onErrorOccurred: function(err, str) {
-            // Suppress infinite reload loop on missing video and let the authentic wallpaper backdrop display
-            if (err !== MediaPlayer.ResourceError && err !== MediaPlayer.FormatError) {
+            // Suppress infinite reload loop on missing/unsupported video and let the wallpaper backdrop display
+            if (err !== MediaPlayer.ResourceError && err !== MediaPlayer.FormatError && err !== MediaPlayer.InvalidMedia) {
                 if (surface.shouldPlay) retryTimer.restart();
             }
         }
@@ -251,11 +302,11 @@ PanelWindow {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 28
-        implicitWidth: 110
+        implicitWidth: 112
         implicitHeight: 30
         radius: 15
-        color: Qt.rgba(0, 0, 0, 0.45)
-        border.color: Qt.rgba(255, 255, 255, 0.3)
+        color: previewExitMouse.containsMouse ? Qt.rgba(0, 0, 0, 0.62) : Qt.rgba(0, 0, 0, 0.45)
+        border.color: previewExitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.42) : Qt.rgba(1, 1, 1, 0.24)
         border.width: 1
 
         Text {
@@ -268,7 +319,9 @@ PanelWindow {
         }
 
         MouseArea {
+            id: previewExitMouse
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: surface.requestDismiss()
         }
@@ -283,7 +336,7 @@ PanelWindow {
         implicitHeight: 32
         radius: 16
         color: Qt.rgba(0, 0, 0, 0.45)
-        border.color: Qt.rgba(255, 255, 255, 0.2)
+        border.color: Qt.rgba(1, 1, 1, 0.20)
         border.width: 1
         visible: surface.active
 

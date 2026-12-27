@@ -28,14 +28,58 @@ Item {
 
   // macOS Screensaver Properties
   readonly property bool isMacMode: root.currentState.indexOf("mac") !== -1
+  readonly property bool isLightMode: root.currentState.indexOf("light") !== -1
   property bool screensaverEnabled: true
   property int screensaverTimeout: 300
+  property int lockTimeoutSeconds: 300
+  // Clamp screensaver below omarchy.idle lock timeout so the visual screensaver
+  // starts before ext-session-lock-v1 engages, without weakening lock timing.
+  readonly property int effectiveScreensaverTimeout: {
+    var desired = Math.max(15, root.screensaverTimeout)
+    if (root.lockTimeoutSeconds > 0 && desired >= root.lockTimeoutSeconds) {
+      return Math.max(15, root.lockTimeoutSeconds - Math.min(150, Math.floor(root.lockTimeoutSeconds / 2)))
+    }
+    return desired
+  }
   property string screensaverVideo: homeDir + "/.local/share/omarchy-undercover/screensavers/sonoma_horizon.opt.mp4"
   property string effectiveScreensaverVideo: ""
   property bool screensaverActive: false
   property bool screensaverPreviewMode: false
   property bool stayAwake: false
   readonly property bool screensaverEngineActive: root.isMacMode && root.screensaverEnabled && !root.stayAwake
+
+  function retimeIdleMonitor() {
+    var nextTimeout = Math.max(1, root.effectiveScreensaverTimeout)
+    if (idleMon.isIdle || idleMon.timeout === nextTimeout) return
+    idleMon.timeout = nextTimeout
+    if (root.screensaverEngineActive) {
+      idleMonitorRearmTimer.restart()
+    }
+  }
+
+  onEffectiveScreensaverTimeoutChanged: retimeIdleMonitor()
+
+  function reloadLockTimeout() {
+    var txt = shellConfigFile.text()
+    if (!txt) {
+      root.lockTimeoutSeconds = 300
+      return
+    }
+    try {
+      var parsed = JSON.parse(txt)
+      var lockSec = (parsed && parsed.idle && parsed.idle.lock !== undefined) ? parseInt(parsed.idle.lock) : 300
+      root.lockTimeoutSeconds = (!isNaN(lockSec) && lockSec >= 0) ? lockSec : 300
+    } catch (e) {
+      root.lockTimeoutSeconds = 300
+    }
+  }
+
+  function resolveClipAsync() {
+    if (clipResolverProc.running) {
+      clipResolverProc.running = false
+    }
+    clipResolverProc.running = true
+  }
 
   function runCmd(cmd) {
     var fullCmd = cmd.replace(/^omarchy-([a-zA-Z0-9_-]+)/, function(match) {
@@ -78,14 +122,14 @@ Item {
     if (!root.screensaverVideo || root.screensaverVideo === "") {
       root.screensaverVideo = root.homeDir + "/.local/share/omarchy-undercover/screensavers/sonoma_horizon.opt.mp4"
     }
-    clipResolverProc.running = true
+    root.resolveClipAsync()
   }
 
   function triggerScreensaverPreview() {
     if (!root.screensaverVideo || root.screensaverVideo === "") {
       root.screensaverVideo = root.homeDir + "/.local/share/omarchy-undercover/screensavers/sonoma_horizon.opt.mp4"
     }
-    clipResolverProc.running = true
+    root.resolveClipAsync()
     root.screensaverPreviewMode = true
     root.screensaverActive = true
   }
@@ -120,7 +164,7 @@ Item {
   }
 
   onScreensaverVideoChanged: {
-    clipResolverProc.running = true
+    root.resolveClipAsync()
   }
 
   Component.onDestruction: {
@@ -129,6 +173,7 @@ Item {
 
   Component.onCompleted: {
     reloadScreensaverConfig()
+    reloadLockTimeout()
     var s = stateFile.text().trim()
     if (s && s !== "") {
       root.currentState = s
@@ -138,7 +183,7 @@ Item {
     if (!root.screensaverVideo || root.screensaverVideo === "") {
       root.screensaverVideo = root.homeDir + "/.local/share/omarchy-undercover/screensavers/sonoma_horizon.opt.mp4"
     }
-    clipResolverProc.running = true
+    root.resolveClipAsync()
   }
 
   onCurrentStateChanged: {
@@ -172,6 +217,19 @@ Item {
         if (hadPrevious) root.playSwitchSound(s)
       }
     }
+    onLoadFailed: {
+      root.currentState = "omarchy"
+    }
+    onFileChanged: reload()
+  }
+
+  FileView {
+    id: shellConfigFile
+    path: root.homeDir + "/.config/omarchy/shell.json"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.reloadLockTimeout()
+    onLoadFailed: root.lockTimeoutSeconds = 300
     onFileChanged: reload()
   }
 
@@ -184,11 +242,17 @@ Item {
     onFileChanged: reload()
   }
 
+  Timer {
+    id: idleMonitorRearmTimer
+    interval: 200
+    repeat: false
+  }
+
   // Wayland Idle Monitor for macOS Mode
   IdleMonitor {
     id: idleMon
-    enabled: root.screensaverEngineActive
-    timeout: root.screensaverTimeout
+    enabled: root.screensaverEngineActive && !idleMonitorRearmTimer.running
+    timeout: Math.max(1, root.effectiveScreensaverTimeout)
     respectInhibitors: true
     onIsIdleChanged: {
       if (idleMon.isIdle) {
@@ -206,12 +270,15 @@ Item {
 
     MacScreensaverOverlay {
       required property var modelData
+      required property int index
 
       screen: modelData
       owner: root
       clipUrl: root.effectiveScreensaverVideo !== "" ? root.effectiveScreensaverVideo : root.screensaverVideo
       active: root.screensaverActive
       isPreview: root.screensaverPreviewMode
+      isLightMode: root.isLightMode
+      isPrimaryScreen: index === 0
     }
   }
 
@@ -282,7 +349,10 @@ Item {
         isMacMode: root.isMacMode,
         screensaverEnabled: root.screensaverEnabled,
         screensaverTimeout: root.screensaverTimeout,
+        lockTimeoutSeconds: root.lockTimeoutSeconds,
+        effectiveScreensaverTimeout: root.effectiveScreensaverTimeout,
         screensaverVideo: root.screensaverVideo,
+        effectiveScreensaverVideo: root.effectiveScreensaverVideo,
         screensaverActive: root.screensaverActive,
         screensaverEngineActive: root.screensaverEngineActive
       })

@@ -263,11 +263,27 @@ get_status_json() {
     local files
     files="$(find "$SCREENSAVER_DIR" "$PLUGIN_DIR/assets/screensavers" -maxdepth 1 -type f \( -name "*.mp4" -o -name "*.webm" \) ! -name "*.opt.mp4" 2>/dev/null || true)"
     if [[ -n "$files" ]]; then
-        installed_json="$(echo "$files" | jq -R . | jq -s 'map({
-            path: .,
-            name: (split("/") | last | sub("\\.(mp4|webm)$"; "") | gsub("_"; " ") | capture("^(?<first>.)(?<rest>.*)$") | (.first | ascii_upcase) + .rest),
-            size_mb: (try (1) catch 0)
-        })')"
+        installed_json="$(python3 -c '
+import json, os, re, sys
+items = []
+for raw in sys.stdin.read().splitlines():
+    p = raw.strip()
+    if not p or not os.path.isfile(p):
+        continue
+    base = os.path.basename(p)
+    name = re.sub(r"\.(mp4|webm)$", "", base).replace("_", " ").strip()
+    name = (name[:1].upper() + name[1:]) if name else base
+    size_mb = round(os.path.getsize(p) / (1024 * 1024), 1)
+    items.append({"path": p, "name": name, "size_mb": size_mb})
+print(json.dumps(items))
+' <<< "$files")"
+    fi
+
+    local active_clip_base="$active_clip"
+    active_clip_base="${active_clip_base%.mp4.opt.mp4}.mp4"
+    if [[ "$active_clip_base" == "$active_clip" && "$active_clip" == *.opt.mp4 ]]; then
+        local base_cand="${active_clip%.opt.mp4}.mp4"
+        [[ -f "$base_cand" ]] && active_clip_base="$base_cand"
     fi
 
     # Build catalog JSON array
@@ -343,12 +359,14 @@ print(json.dumps(items))
         --argjson enabled "$([[ "$enabled" == "true" ]] && echo true || echo false)" \
         --argjson timeout "$timeout" \
         --arg active_clip "$active_clip" \
+        --arg active_clip_base "$active_clip_base" \
         --argjson installed "$installed_json" \
         --argjson catalog "$catalog_json" \
         '{
             enabled: $enabled,
             timeout: $timeout,
             active_clip: $active_clip,
+            active_clip_base: $active_clip_base,
             installed_clips: $installed,
             catalog: $catalog
         }'

@@ -264,9 +264,32 @@ ShellRoot {
     }
 
     function setScreensaverActiveClip(path) {
-      settingsWin.screensaverActiveVideo = path
-      runCmd(settingsWin.pluginDir + "/scripts/omarchy-mac-screensaver --set '" + path + "'")
-      screensaverStatusProc.running = true
+      var safePath = String(path || "")
+      settingsWin.screensaverActiveVideo = safePath
+      screensaverSetProc.command = [settingsWin.pluginDir + "/scripts/omarchy-mac-screensaver", "--set", safePath]
+      if (screensaverSetProc.running) screensaverSetProc.running = false
+      screensaverSetProc.running = true
+    }
+
+    function encodeLocalFileUrl(raw) {
+      var s = String(raw || "").trim()
+      if (!s) return ""
+      if (s.startsWith("http://") || s.startsWith("https://")) return s
+      var path = s.startsWith("file://") ? s.substring(7) : s
+      return "file://" + path.split("/").map(function(seg) { return encodeURIComponent(seg) }).join("/")
+    }
+
+    function normalizeClipBase(raw) {
+      var s = String(raw || "").trim()
+      return s.replace(/\.mp4\.opt\.mp4$/, ".mp4").replace(/\.opt\.mp4$/, ".mp4")
+    }
+
+    Process {
+      id: screensaverSetProc
+      onExited: function() {
+        if (screensaverStatusProc.running) screensaverStatusProc.running = false
+        screensaverStatusProc.running = true
+      }
     }
 
     function setScreensaverTimeoutSec(sec) {
@@ -2027,6 +2050,7 @@ ShellRoot {
                           implicitWidth: 80; implicitHeight: 22; radius: 11
                           color: Qt.rgba(settingsWin.accentColor.r, settingsWin.accentColor.g, settingsWin.accentColor.b, 0.15)
                           border.color: settingsWin.accentColor
+                          border.width: 1
                           Text { anchors.centerIn: parent; text: "6K HDR"; font.pixelSize: 10; font.bold: true; color: settingsWin.accentColor }
                         }
                         Rectangle {
@@ -2212,14 +2236,7 @@ ShellRoot {
                     videoOutput: previewVideoOut
                     loops: MediaPlayer.Infinite
                     audioOutput: null
-                    source: {
-                      if (!settingsWin.screensaverActiveVideo) return ""
-                      var s = settingsWin.screensaverActiveVideo
-                      if (!s.startsWith("file://") && !s.startsWith("http://") && !s.startsWith("https://")) {
-                        return "file://" + s
-                      }
-                      return s
-                    }
+                    source: settingsWin.encodeLocalFileUrl(settingsWin.screensaverActiveVideo)
 
                     onSourceChanged: {
                       if (source.toString() !== "") {
@@ -2285,8 +2302,7 @@ ShellRoot {
                             } else {
                               if (settingsWin.screensaverActiveVideo !== "") {
                                 if (previewPlayer.source.toString() === "") {
-                                  var s = settingsWin.screensaverActiveVideo
-                                  previewPlayer.source = s.startsWith("file://") ? s : "file://" + s
+                                  previewPlayer.source = settingsWin.encodeLocalFileUrl(settingsWin.screensaverActiveVideo)
                                 }
                                 previewPlayer.play()
                               }
@@ -2300,7 +2316,7 @@ ShellRoot {
                         text: {
                           if (!settingsWin.screensaverActiveVideo) return "Sonoma Horizon Aerial (1080p)"
                           var parts = settingsWin.screensaverActiveVideo.split("/")
-                          var fn = parts[parts.length - 1].replace(/\.(mp4|webm)$/, "").replace(/_/g, " ")
+                          var fn = parts[parts.length - 1].replace(/(\.mp4)?\.opt\.mp4$/, "").replace(/\.(mp4|webm)$/, "").replace(/_/g, " ")
                           return fn.charAt(0).toUpperCase() + fn.slice(1)
                         }
                         font.family: "SF Pro Text, -apple-system, sans-serif"
@@ -2534,6 +2550,7 @@ ShellRoot {
                         implicitWidth: 130; implicitHeight: 28; radius: 6
                         color: settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)
                         border.color: settingsWin.cardBorder
+                        border.width: 1
 
                         Text {
                           anchors.centerIn: parent
@@ -2731,7 +2748,7 @@ ShellRoot {
                         implicitHeight: 140
                         radius: 8
                         color: settingsWin.cardBg
-                        readonly property bool isSelected: settingsWin.screensaverActiveVideo === modelData.path && modelData.installed
+                        readonly property bool isSelected: modelData.installed && settingsWin.normalizeClipBase(settingsWin.screensaverActiveVideo) === settingsWin.normalizeClipBase(modelData.path)
                         border.color: isSelected ? settingsWin.accentColor : (presetMouse.containsMouse ? settingsWin.accentColor : settingsWin.cardBorder)
                         border.width: isSelected ? 2 : 1
                         clip: true
@@ -2859,6 +2876,7 @@ ShellRoot {
                                           ? (settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.08))
                                           : (settingsWin.screensaverDownloadingId === modelData.id ? Qt.rgba(1, 0.58, 0, 0.15) : settingsWin.accentColor))
                                 border.color: isSelected ? settingsWin.accentColor : (settingsWin.screensaverDownloadingId === modelData.id ? "#ff9500" : "transparent")
+                                border.width: (isSelected || settingsWin.screensaverDownloadingId === modelData.id) ? 1 : 0
 
                                 Text {
                                   anchors.centerIn: parent
@@ -2876,8 +2894,7 @@ ShellRoot {
                                   onClicked: {
                                     if (modelData.installed) {
                                       settingsWin.setScreensaverActiveClip(modelData.path)
-                                      var src = modelData.path.startsWith("file://") ? modelData.path : "file://" + modelData.path
-                                      previewPlayer.source = src
+                                      previewPlayer.source = settingsWin.encodeLocalFileUrl(modelData.path)
                                       previewPlayer.play()
                                     } else {
                                       settingsWin.downloadScreensaverClip(modelData.id)
@@ -2898,8 +2915,7 @@ ShellRoot {
                           onClicked: {
                             if (modelData.installed) {
                               settingsWin.setScreensaverActiveClip(modelData.path)
-                              var src = modelData.path.startsWith("file://") ? modelData.path : "file://" + modelData.path
-                              previewPlayer.source = src
+                              previewPlayer.source = settingsWin.encodeLocalFileUrl(modelData.path)
                               previewPlayer.play()
                             } else {
                               settingsWin.downloadScreensaverClip(modelData.id)
