@@ -387,6 +387,359 @@ shell_json_strip_camouflage_widgets() {
     ' "$src" > "$dst" 2>/dev/null
 }
 
+# Apply a camouflage bar preset onto live shell.json while preserving unrelated
+# top-level settings, plugins, disabledPlugins, and inline settings on any
+# non-undercover widgets carried into the camouflage bar.
+# When applied_snapshot is given:
+#   - fresh entry (snapshot absent): records the exact config written
+#   - intra-camouflage switch (snapshot exists): updates only the snapshot bar
+#     so edits made while camouflaged remain visible as deltas on restore.
+shell_json_apply_camouflage_preset() {
+    local preset="$1"
+    local live="$2"
+    local dst="$3"
+    local applied_snapshot="${4:-}"
+
+    [[ -f "$preset" ]] || return 1
+    if ! command_exists jq; then
+        cp -f "$preset" "$dst"
+        return $?
+    fi
+
+    local has_live=0
+    if [[ -f "$live" ]] && jq -e 'type == "object"' "$live" >/dev/null 2>&1; then
+        has_live=1
+    fi
+    local has_applied=0
+    if [[ -n "$applied_snapshot" && -f "$applied_snapshot" ]] && jq -e 'type == "object"' "$applied_snapshot" >/dev/null 2>&1; then
+        has_applied=1
+    fi
+
+    local live_arg="$preset"
+    (( has_live )) && live_arg="$live"
+    local applied_arg="$preset"
+    (( has_applied )) && applied_arg="$applied_snapshot"
+
+    jq -n \
+        --argjson ids "$UNDERCOVER_WIDGET_IDS_JQ" \
+        --argjson has_live "$has_live" \
+        --argjson has_applied "$has_applied" \
+        --slurpfile preset_arr "$preset" \
+        --slurpfile live_arr "$live_arg" \
+        --slurpfile applied_arr "$applied_arg" '
+        def pid: if type == "object" then (.id // empty) elif type == "string" then . else empty end;
+        def is_uc_widget:
+            (type == "object")
+            and (((.id // "") as $id | $ids | index($id)) != null)
+            and ((.source // "") == "" or ((.source // "") | test("(omarchy-undercover|plugins/undercover)/widgets/")));
+        def is_custom_widget:
+            ((if type == "object" then (.id // "") elif type == "string" then . else "" end) as $cid
+             | ($cid | type == "string" and length > 0 and . != "omarchy-undercover"))
+            and (is_uc_widget | not);
+        def unique_widgets($doc):
+            [($doc.bar.layout // {}) | to_entries[] | select(.value | type == "array")
+             | .key as $sec | .value[] | select(is_custom_widget) | {id: pid, section: $sec, entry: .}]
+            | group_by(.id)
+            | map(select(length == 1) | .[0])
+            | map({key: .id, value: .})
+            | from_entries;
+
+        ($preset_arr[0]) as $preset
+        | (if $has_live == 1 then $live_arr[0] else $preset end) as $live
+        | (if $has_applied == 1 then $applied_arr[0] else null end) as $applied
+        | (if $has_live == 1 then unique_widgets($live) else {} end) as $live_widgets
+        | (if $has_applied == 1 then unique_widgets($applied) else {} end) as $applied_widgets
+        | (if $has_applied == 1 and $has_live == 1 then
+             [($applied_widgets | keys[]) | . as $k | select(($live_widgets | has($k)) | not)]
+           else [] end) as $removed_ids
+        | (if $has_applied == 1 and $has_live == 1 then
+             [($live_widgets | to_entries[]) | .key as $k | select(($applied_widgets | has($k)) | not)]
+           else [] end) as $added_widgets
+        | ($preset.bar | .layout = (
+            (.layout // {}) | with_entries(
+              if (.value | type) == "array" then
+                .value |= map(
+                  if is_custom_widget then
+                    (pid) as $id
+                    | if ($removed_ids | index($id)) != null then empty
+                      elif ($live_widgets | has($id)) then $live_widgets[$id].entry
+                      else . end
+                  else . end
+                )
+              else . end
+            )
+          )) as $new_bar
+        | (reduce $added_widgets[] as $w ($new_bar;
+            if ([(.layout // {})[]? | arrays | .[]? | select(pid == $w.key)] | length) == 0 then
+              .layout[$w.value.section] = ((.layout[$w.value.section] // []) + [$w.value.entry])
+            else . end
+          )) as $final_bar
+        | ($preset + $live)
+        | .version = ($live.version // $preset.version // 1)
+        | .bar = $final_bar
+        | .plugins = (
+            (($live.plugins // $preset.plugins // []) | if type == "array" then . else [] end) as $p
+            | if ([$p[] | pid] | index("omarchy-undercover")) == null then $p + ["omarchy-undercover"] else $p end
+          )
+        | .disabledPlugins = (
+            ((($live.disabledPlugins // []) | if type == "array" then . else [] end) + ["omarchy.dock"])
+            - ["omarchy-undercover", "omarchy.lock", "omarchy.idle"]
+            | unique
+          )
+    ' > "$dst" 2>/dev/null || return 1
+
+    if [[ -n "$applied_snapshot" ]]; then
+        mkdir -p "$(dirname "$applied_snapshot")"
+        if (( ! has_applied )); then
+            cp -f "$dst" "$applied_snapshot"
+        else
+            local snap_tmp="${applied_snapshot}.tmp"
+            if jq -n \
+                --argjson ids "$UNDERCOVER_WIDGET_IDS_JQ" \
+                --slurpfile preset_arr "$preset" \
+                --slurpfile applied_arr "$applied_snapshot" '
+                def pid: if type == "object" then (.id // empty) elif type == "string" then . else empty end;
+                def is_uc_widget:
+                    (type == "object")
+                    and (((.id // "") as $id | $ids | index($id)) != null)
+                    and ((.source // "") == "" or ((.source // "") | test("(omarchy-undercover|plugins/undercover)/widgets/")));
+                def is_custom_widget:
+                    ((if type == "object" then (.id // "") elif type == "string" then . else "" end) as $cid
+                     | ($cid | type == "string" and length > 0 and . != "omarchy-undercover"))
+                    and (is_uc_widget | not);
+                def unique_widgets($doc):
+                    [($doc.bar.layout // {}) | to_entries[] | select(.value | type == "array")
+                     | .key as $sec | .value[] | select(is_custom_widget) | {id: pid, section: $sec, entry: .}]
+                    | group_by(.id)
+                    | map(select(length == 1) | .[0])
+                    | map({key: .id, value: .})
+                    | from_entries;
+
+                ($preset_arr[0]) as $preset
+                | ($applied_arr[0]) as $applied
+                | unique_widgets($applied) as $applied_widgets
+                | $applied
+                | .bar = ($preset.bar | .layout = (
+                    (.layout // {}) | with_entries(
+                      if (.value | type) == "array" then
+                        .value |= map(
+                          if is_custom_widget then
+                            (pid) as $id
+                            | if ($applied_widgets | has($id)) then $applied_widgets[$id].entry else . end
+                          else . end
+                        )
+                      else . end
+                    )
+                  ))
+            ' > "$snap_tmp" 2>/dev/null && [[ -s "$snap_tmp" ]]; then
+                mv "$snap_tmp" "$applied_snapshot"
+            else
+                rm -f "$snap_tmp"
+            fi
+        fi
+    fi
+}
+
+# Merge unrelated plugin settings, enablement changes, and non-undercover bar
+# widget changes made in live shell.json while camouflage was active onto a
+# sanitized base shell.json. Uses 3-way diff against applied_snapshot when
+# available; falls back to conservative additive merge otherwise (legacy state
+# where camouflage presets previously stripped unrelated fields).
+shell_json_merge_live_changes() {
+    local base="$1"
+    local live="$2"
+    local applied_snapshot="${3:-}"
+    local dst="$4"
+
+    [[ -f "$base" ]] || return 1
+    if ! command_exists jq || [[ ! -f "$live" ]] || ! jq -e 'type == "object"' "$live" >/dev/null 2>&1; then
+        cp -f "$base" "$dst"
+        return $?
+    fi
+
+    local has_applied=0
+    if [[ -n "$applied_snapshot" && -f "$applied_snapshot" ]] && jq -e 'type == "object"' "$applied_snapshot" >/dev/null 2>&1; then
+        has_applied=1
+    fi
+    local applied_arg="$base"
+    (( has_applied )) && applied_arg="$applied_snapshot"
+
+    jq -n \
+        --argjson ids "$UNDERCOVER_WIDGET_IDS_JQ" \
+        --argjson has_applied "$has_applied" \
+        --slurpfile base_arr "$base" \
+        --slurpfile live_arr "$live" \
+        --slurpfile applied_arr "$applied_arg" '
+        def pid: if type == "object" then (.id // empty) elif type == "string" then . else empty end;
+        def is_uc_widget:
+            (type == "object")
+            and (((.id // "") as $id | $ids | index($id)) != null)
+            and ((.source // "") == "" or ((.source // "") | test("(omarchy-undercover|plugins/undercover)/widgets/")));
+        def is_custom_widget:
+            ((if type == "object" then (.id // "") elif type == "string" then . else "" end) as $cid
+             | ($cid | type == "string" and length > 0 and . != "omarchy-undercover"))
+            and (is_uc_widget | not);
+        def unique_widgets($doc):
+            [($doc.bar.layout // {}) | to_entries[] | select(.value | type == "array")
+             | .key as $sec | .value[] | select(is_custom_widget) | {id: pid, section: $sec, entry: .}]
+            | group_by(.id)
+            | map(select(length == 1) | .[0])
+            | map({key: .id, value: .})
+            | from_entries;
+        def merge3($b; $a; $l):
+            if ($b | type) == "object" and ($a | type) == "object" and ($l | type) == "object" then
+              reduce ((($a | keys) + ($l | keys)) | unique)[] as $k ($b;
+                if ($l | has($k)) and ($a | has($k)) then
+                  if $l[$k] != $a[$k] then
+                    if has($k) and (.[$k] | type) == "object" and ($a[$k] | type) == "object" and ($l[$k] | type) == "object" then
+                      .[$k] = merge3(.[$k]; $a[$k]; $l[$k])
+                    else
+                      .[$k] = $l[$k]
+                    end
+                  else . end
+                elif ($l | has($k)) then
+                  .[$k] = $l[$k]
+                elif ($a | has($k)) then
+                  del(.[$k])
+                else . end
+              )
+            else $l end;
+        def by_id($arr):
+            reduce ($arr[]?) as $e ({};
+              ($e | pid) as $id
+              | if ($id | type == "string" and length > 0) then .[$id] = $e else . end
+            );
+
+        (["omarchy.dock", "omarchy-undercover", "omarchy.lock", "omarchy.idle"]) as $managed_disabled
+        | ($base_arr[0]) as $base
+        | ($live_arr[0]) as $live
+        | (if $has_applied == 1 then $applied_arr[0] else null end) as $applied
+        | unique_widgets($base) as $base_widgets
+        | unique_widgets($live) as $live_widgets
+        | (if $has_applied == 1 then
+            (unique_widgets($applied)) as $applied_widgets
+            | by_id($applied.plugins // []) as $am
+            | by_id($live.plugins // []) as $lm
+            | (($base.plugins // []) | if type == "array" then . else [] end) as $bp
+            | (($base.disabledPlugins // []) | if type == "array" then . else [] end) as $bd
+            | (($applied.disabledPlugins // []) | if type == "array" then . else [] end) as $ad
+            | (($live.disabledPlugins // []) | if type == "array" then . else [] end) as $ld
+            | (($ld - $ad) - $managed_disabled) as $d_add
+            | (($ad - $ld) - $managed_disabled) as $d_rem
+            | (($bd - $d_rem) + $d_add | unique) as $merged_disabled
+            | merge3(
+                $base;
+                ($applied | del(.bar, .plugins, .disabledPlugins, .version));
+                ($live | del(.bar, .plugins, .disabledPlugins, .version))
+              )
+            | .plugins = (reduce ((($am | keys) + ($lm | keys)) | unique)[] as $id ($bp;
+                if $id == "omarchy-undercover" then .
+                elif ($lm | has($id)) and ($am | has($id)) then
+                  if $lm[$id] != $am[$id] then
+                    if any(.[]; pid == $id) then
+                      map(if pid == $id then
+                        if (type == "object") and ($am[$id] | type == "object") and ($lm[$id] | type == "object") then
+                          merge3(.; $am[$id]; $lm[$id])
+                        else $lm[$id] end
+                      else . end)
+                    else . + [$lm[$id]] end
+                  else . end
+                elif ($lm | has($id)) then
+                  if any(.[]; pid == $id) then
+                    if ($lm[$id] | type == "object") then
+                      map(if pid == $id then (if type == "object" then . + $lm[$id] else $lm[$id] end) else . end)
+                    else . end
+                  else . + [$lm[$id]] end
+                elif ($am | has($id)) then
+                  map(select(pid != $id))
+                else . end
+              ))
+            | if ($merged_disabled | length) == 0 then del(.disabledPlugins) else .disabledPlugins = $merged_disabled end
+            | if (($live.bar // {}) | has("id")) and (($applied.bar // {}) | has("id")) then
+                if $live.bar.id != $applied.bar.id then .bar.id = $live.bar.id else . end
+              elif (($live.bar // {}) | has("id")) then
+                .bar.id = $live.bar.id
+              elif (($applied.bar // {}) | has("id")) then
+                del(.bar.id)
+              else . end
+            | reduce ((($applied_widgets | keys) + ($live_widgets | keys)) | unique)[] as $id (.;
+                if ($live_widgets | has($id)) and ($applied_widgets | has($id)) then
+                  if $live_widgets[$id].entry != $applied_widgets[$id].entry and ($base_widgets | has($id)) then
+                    .bar.layout = (
+                      (.bar.layout // {}) | with_entries(
+                        if (.value | type) == "array" then
+                          .value |= map(
+                            if pid == $id then
+                              merge3(.; $applied_widgets[$id].entry; $live_widgets[$id].entry)
+                            else . end
+                          )
+                        else . end
+                      )
+                    )
+                  else . end
+                elif ($live_widgets | has($id)) then
+                  if ([(.bar.layout // {})[]? | arrays | .[]? | select(pid == $id)] | length) == 0 then
+                    .bar.layout[$live_widgets[$id].section] = ((.bar.layout[$live_widgets[$id].section] // []) + [$live_widgets[$id].entry])
+                  else . end
+                elif ($applied_widgets | has($id)) then
+                  .bar.layout = (
+                    (.bar.layout // {}) | with_entries(
+                      if (.value | type) == "array" then
+                        .value |= map(select(pid != $id))
+                      else . end
+                    )
+                  )
+                else . end
+              )
+          else
+            # ponytail: without applied_shell.json (legacy state), only apply
+            # additive/non-preset live edits so old camouflage presets never
+            # drop pre-mode plugins or overwrite custom idle timeouts.
+            (($base.plugins // []) | if type == "array" then . else [] end) as $bp
+            | (($live.plugins // []) | if type == "array" then . else [] end) as $lp
+            | (($base.disabledPlugins // []) | if type == "array" then . else [] end) as $bd
+            | (($live.disabledPlugins // []) | if type == "array" then . else [] end) as $ld
+            | ($bd + ($ld - $managed_disabled) | unique) as $merged_disabled
+            | (reduce (($live | del(.bar, .plugins, .disabledPlugins, .version) | keys)[]) as $k ($base;
+                if $k == "idle" and has("idle") and $live.idle == {"screensaver": 150, "lock": 300} then
+                  .
+                else
+                  .[$k] = (if has($k) and (.[$k] | type == "object") and ($live[$k] | type == "object") then .[$k] + $live[$k] else $live[$k] end)
+                end
+              ))
+            | .plugins = (reduce $lp[] as $le ($bp;
+                ($le | pid) as $id
+                | if ($id | type == "string" and length > 0) then
+                    if any(.[]; pid == $id) then
+                      if ($le | type == "object") then
+                        map(if pid == $id then (if type == "object" then . + $le else $le end) else . end)
+                      else . end
+                    else . + [$le] end
+                  else . end
+              ))
+            | if ($merged_disabled | length) == 0 then del(.disabledPlugins) else .disabledPlugins = $merged_disabled end
+            | reduce ($live_widgets | to_entries[]) as $w (.;
+                if ($base_widgets | has($w.key))
+                   and ($w.value.entry | type == "object")
+                   and ($base_widgets[$w.key].entry | type == "object")
+                   and (($w.value.entry | del(.id)) | length > 0) then
+                  .bar.layout = (
+                    (.bar.layout // {}) | with_entries(
+                      if (.value | type) == "array" then
+                        .value |= map(
+                          if (type == "object") and (pid == $w.key) then
+                            . + ($w.value.entry | del(.id))
+                          else . end
+                        )
+                      else . end
+                    )
+                  )
+                else . end
+              )
+          end)
+    ' > "$dst" 2>/dev/null
+}
+
 # Snapshot a single managed config file relative to base_dir (default: ~/.config)
 snapshot_managed_file() {
     local rel_path="$1"

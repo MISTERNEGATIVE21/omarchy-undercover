@@ -192,6 +192,7 @@ save_previous_desktop_state() {
                 cp -f "$shell_json" "$STATE_DIR/previous_shell.json"
             fi
         fi
+        rm -f "$STATE_DIR/applied_shell.json"
 
         local cur_dock="enabled"
         if [[ -f "$shell_json" ]] && command_exists jq; then
@@ -388,29 +389,34 @@ apply_shell_windows() {
             if [[ ! -d "$HOME/.config/omarchy/plugins/omarchy-undercover/widgets" && -d "${SCRIPT_DIR}/../widgets" ]]; then
                 widgets_src="$(cd "${SCRIPT_DIR}/../widgets" && pwd)"
             fi
+            local shell_json="$HOME/.config/omarchy/shell.json"
+            local preset_tmp="$shell_json.preset.tmp"
+            local out_tmp="$shell_json.tmp"
             local weather_entry="{\"id\": \"win11-weather\", \"type\": \"qml\", \"source\": \"$widgets_src/win11-weather.qml\"}"
             local taskbar_entry="{\"id\": \"win11-taskbar\", \"type\": \"qml\", \"source\": \"$widgets_src/win11-taskbar.qml\"}"
-            if [[ "$align" == "center" ]]; then
-                if command_exists jq; then
-                    jq --argjson w "$weather_entry" --argjson t "$taskbar_entry" \
-                       '.bar.centerAnchor = "" | .bar.layout.left = [$w] | .bar.layout.center = [$t] | .disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)' "$src" > "$HOME/.config/omarchy/shell.json" 2>/dev/null || cp -f "$src" "$HOME/.config/omarchy/shell.json"
-                else
-                    cp -f "$src" "$HOME/.config/omarchy/shell.json"
-                fi
-            else
-                # Left-aligned classic Windows layout
-                if command_exists jq; then
-                    jq --argjson w "$weather_entry" --argjson t "$taskbar_entry" \
-                       '.bar.centerAnchor = "" | .bar.layout.left = [$t] | .bar.layout.center = [$w] | .disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)' "$src" > "$HOME/.config/omarchy/shell.json" 2>/dev/null || cp -f "$src" "$HOME/.config/omarchy/shell.json"
-                else
-                    cp -f "$src" "$HOME/.config/omarchy/shell.json"
-                fi
-            fi
-            if [[ "$widgets_src" != "~/.config/omarchy/plugins/omarchy-undercover/widgets" ]]; then
-                sed -i "s|~/.config/omarchy/plugins/omarchy-undercover/widgets|$widgets_src|g" "$HOME/.config/omarchy/shell.json" 2>/dev/null || true
-            fi
             if command_exists jq; then
-                jq '.disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)' "$HOME/.config/omarchy/shell.json" > "$HOME/.config/omarchy/shell.json.tmp" 2>/dev/null && mv "$HOME/.config/omarchy/shell.json.tmp" "$HOME/.config/omarchy/shell.json" || true
+                if [[ "$align" == "center" ]]; then
+                    jq --argjson w "$weather_entry" --argjson t "$taskbar_entry" \
+                       '.bar.centerAnchor = "" | .bar.layout.left = [$w] | .bar.layout.center = [$t] | .disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)' "$src" > "$preset_tmp" 2>/dev/null || cp -f "$src" "$preset_tmp"
+                else
+                    # Left-aligned classic Windows layout
+                    jq --argjson w "$weather_entry" --argjson t "$taskbar_entry" \
+                       '.bar.centerAnchor = "" | .bar.layout.left = [$t] | .bar.layout.center = [$w] | .disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)' "$src" > "$preset_tmp" 2>/dev/null || cp -f "$src" "$preset_tmp"
+                fi
+                if [[ "$widgets_src" != "~/.config/omarchy/plugins/omarchy-undercover/widgets" ]]; then
+                    sed -i "s|~/.config/omarchy/plugins/omarchy-undercover/widgets|$widgets_src|g" "$preset_tmp" 2>/dev/null || true
+                fi
+                if shell_json_apply_camouflage_preset "$preset_tmp" "$shell_json" "$out_tmp" "${STATE_DIR:+$STATE_DIR/applied_shell.json}" && [[ -s "$out_tmp" ]]; then
+                    mv "$out_tmp" "$shell_json"
+                else
+                    cp -f "$preset_tmp" "$shell_json"
+                fi
+                rm -f "$preset_tmp" "$out_tmp"
+            else
+                cp -f "$src" "$shell_json"
+                if [[ "$widgets_src" != "~/.config/omarchy/plugins/omarchy-undercover/widgets" ]]; then
+                    sed -i "s|~/.config/omarchy/plugins/omarchy-undercover/widgets|$widgets_src|g" "$shell_json" 2>/dev/null || true
+                fi
             fi
             msg "Windows 11 Quickshell taskbar applied (alignment: $align)."
         fi
@@ -432,16 +438,22 @@ apply_shell_mac() {
         fi
         if [[ -f "$src" ]]; then
             mkdir -p "$HOME/.config/omarchy" "$CONFIG_DIR/shell"
+            local shell_json="$HOME/.config/omarchy/shell.json"
+            local preset_tmp="$shell_json.preset.tmp"
+            local out_tmp="$shell_json.tmp"
             if [[ ! -d "$HOME/.config/omarchy/plugins/omarchy-undercover/widgets" && -d "${SCRIPT_DIR}/../widgets" ]]; then
                 local real_widgets
                 real_widgets="$(cd "${SCRIPT_DIR}/../widgets" && pwd)"
-                sed "s|~/.config/omarchy/plugins/omarchy-undercover/widgets|$real_widgets|g" "$src" > "$HOME/.config/omarchy/shell.json"
+                sed "s|~/.config/omarchy/plugins/omarchy-undercover/widgets|$real_widgets|g" "$src" > "$preset_tmp"
             else
-                cp -f "$src" "$HOME/.config/omarchy/shell.json"
+                cp -f "$src" "$preset_tmp"
             fi
-            if command_exists jq; then
-                jq '.disabledPlugins = ((.disabledPlugins // []) + ["omarchy.dock"] | unique)' "$HOME/.config/omarchy/shell.json" > "$HOME/.config/omarchy/shell.json.tmp" 2>/dev/null && mv "$HOME/.config/omarchy/shell.json.tmp" "$HOME/.config/omarchy/shell.json" || true
+            if command_exists jq && shell_json_apply_camouflage_preset "$preset_tmp" "$shell_json" "$out_tmp" "${STATE_DIR:+$STATE_DIR/applied_shell.json}" && [[ -s "$out_tmp" ]]; then
+                mv "$out_tmp" "$shell_json"
+            else
+                cp -f "$preset_tmp" "$shell_json"
             fi
+            rm -f "$preset_tmp" "$out_tmp"
             msg "Apple macOS Quickshell menu bar applied (Omarchy 4.0 top bar)."
         fi
     fi
@@ -457,23 +469,35 @@ apply_shell_mac() {
 restore_shell_from_baseline() {
     local baseline="${1:-}"
     local restored=false
+    local shell_json="$HOME/.config/omarchy/shell.json"
+    local applied_snap="${STATE_DIR:+$STATE_DIR/applied_shell.json}"
 
-    # Helper function to sanitize a candidate shell.json, removing only exact undercover camouflage widget IDs
+    # Helper function to sanitize a candidate shell.json, removing only exact undercover
+    # camouflage widget IDs, and merge unrelated changes made live during camouflage.
     sanitize_and_apply_shell_json() {
         local src="$1"
         [[ -f "$src" ]] || return 1
         command_exists jq || return 1
 
-        local tmp="$HOME/.config/omarchy/shell.json.tmp"
+        local stripped_tmp="$shell_json.strip.tmp"
+        local merged_tmp="$shell_json.tmp"
         mkdir -p "$HOME/.config/omarchy"
-        if shell_json_strip_camouflage_widgets "$src" "$tmp"; then
+        if shell_json_strip_camouflage_widgets "$src" "$stripped_tmp"; then
             # Verify that left layout is valid and not empty
-            if [[ -s "$tmp" ]] && jq -e '.bar.layout.left and (.bar.layout.left | length > 0)' "$tmp" >/dev/null 2>&1; then
-                mv "$tmp" "$HOME/.config/omarchy/shell.json"
+            if [[ -s "$stripped_tmp" ]] && jq -e '.bar.layout.left and (.bar.layout.left | length > 0)' "$stripped_tmp" >/dev/null 2>&1; then
+                if [[ "${UNDERCOVER_FORCE_BASELINE:-0}" != "1" ]] && [[ -f "$shell_json" ]]; then
+                    if shell_json_merge_live_changes "$stripped_tmp" "$shell_json" "$applied_snap" "$merged_tmp" && [[ -s "$merged_tmp" ]]; then
+                        mv "$merged_tmp" "$shell_json"
+                        rm -f "$stripped_tmp"
+                        return 0
+                    fi
+                    rm -f "$merged_tmp"
+                fi
+                mv "$stripped_tmp" "$shell_json"
                 return 0
             fi
         fi
-        rm -f "$tmp"
+        rm -f "$stripped_tmp" "$merged_tmp"
         return 1
     }
 
@@ -522,10 +546,21 @@ restore_shell_from_baseline() {
 
         if [[ -f "$def_src" ]]; then
             mkdir -p "$HOME/.config/omarchy"
-            cp -f "$def_src" "$HOME/.config/omarchy/shell.json"
+            local merged_tmp="$shell_json.tmp"
+            if command_exists jq && [[ "${UNDERCOVER_FORCE_BASELINE:-0}" != "1" && -f "$shell_json" ]] && \
+               shell_json_merge_live_changes "$def_src" "$shell_json" "$applied_snap" "$merged_tmp" && [[ -s "$merged_tmp" ]]; then
+                mv "$merged_tmp" "$shell_json"
+            else
+                rm -f "$merged_tmp"
+                cp -f "$def_src" "$shell_json"
+            fi
             msg "Restored default Omarchy Quickshell layout from system default."
             restored=true
         fi
+    fi
+
+    if [[ "$restored" == "true" && -n "$applied_snap" ]]; then
+        rm -f "$applied_snap"
     fi
 
     # Ensure Undercover remains enabled and its bar widget is present (preserving its exact saved slot)
@@ -538,11 +573,15 @@ restore_shell_from_baseline() {
         *) section_key="right" ;;
     esac
 
-    local shell_json="$HOME/.config/omarchy/shell.json"
     if [[ -f "$shell_json" ]] && command_exists jq; then
         local tmp="$HOME/.config/omarchy/shell.json.tmp"
         if jq --arg sec "$section_key" '
-            .plugins = ((.plugins // []) + ["omarchy-undercover"] | unique)
+            .plugins = (
+                (.plugins // []) as $p
+                | if ([$p[] | (if type == "object" then (.id // "") else . end)] | index("omarchy-undercover")) == null
+                  then $p + ["omarchy-undercover"]
+                  else $p end
+            )
             | if (.disabledPlugins // null) != null then
                 .disabledPlugins = ((.disabledPlugins // []) - ["omarchy-undercover"])
                 | if (.disabledPlugins | length) == 0 then del(.disabledPlugins) else . end
@@ -1635,6 +1674,7 @@ uninstall_undercover() {
     else
         rm -rf "$STATE_DIR/previous_configs" \
                "$STATE_DIR/previous_shell.json" \
+               "$STATE_DIR/applied_shell.json" \
                "$STATE_DIR/previous_theme" \
                "$STATE_DIR/previous_background" \
                "$STATE_DIR/previous_gtk_theme" \

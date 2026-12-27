@@ -415,6 +415,307 @@ if ! jq -e '.plugins | index("custom-pomodoro-timer")' "$RESTORED_JSON" >/dev/nu
 fi
 echo "✔ UNDERCOVER_FORCE_BASELINE=1 correctly restores install-time baseline."
 
+echo "=== 10. Testing live plugin settings & enablement changes made during camouflage (mac -> win11 -> omarchy) ==="
+cat << 'EOF' > "$HOME/.config/omarchy/shell.json"
+{
+  "version": 1,
+  "idle": {
+    "screensaver": 600,
+    "lock": 900
+  },
+  "dock": {
+    "position": "bottom",
+    "pinned": ["folio"]
+  },
+  "oldPlugin": {
+    "enabled": true
+  },
+  "bar": {
+    "position": "bottom",
+    "transparent": false,
+    "centerAnchor": "omarchy.clock",
+    "layout": {
+      "left": [
+        { "id": "omarchy.menu" },
+        { "id": "omarchy.workspaces" }
+      ],
+      "center": [
+        { "id": "omarchy-undercover" },
+        { "id": "omarchy.clock", "format": "HH:mm" }
+      ],
+      "right": [
+        { "id": "omarchy.tray", "showPassive": true },
+        { "id": "omarchy.media" }
+      ]
+    }
+  },
+  "plugins": [
+    "omarchy-undercover",
+    "keep.plugin",
+    "remove.plugin",
+    { "id": "opts.plugin", "mode": "auto", "count": 2 }
+  ],
+  "disabledPlugins": [
+    "omarchy.audio"
+  ]
+}
+EOF
+echo "omarchy" > "$STATE_DIR/state"
+
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^save_previous_desktop_state()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^apply_shell_mac()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^project_file()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^ensure_setting()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  save_previous_desktop_state
+  apply_shell_mac
+"
+
+# Verify macOS entry preserved unrelated settings and plugins while camouflaged
+jq -e '.idle.screensaver == 600 and .idle.lock == 900' "$RESTORED_JSON" >/dev/null || { echo "FAIL: apply_shell_mac overwrote idle!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.dock.pinned == ["folio"]' "$RESTORED_JSON" >/dev/null || { echo "FAIL: apply_shell_mac dropped dock settings!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '[.plugins[] | (if type == "object" then .id else . end)] | index("keep.plugin") and index("remove.plugin") and index("opts.plugin")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: apply_shell_mac dropped plugins!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.disabledPlugins | index("omarchy.audio") and index("omarchy.dock")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: apply_shell_mac dropped disabledPlugins!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.bar.layout.right[] | select(.id == "omarchy.tray" and .showPassive == true)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: apply_shell_mac dropped inline widget settings!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+
+# Simulate user changes while in macOS camouflage
+echo "mac-dark" > "$STATE_DIR/state"
+jq '
+  .idle.lock = 1200
+  | .dock.pinned += ["zen"]
+  | .myPlugin = {"theme": "nord"}
+  | del(.oldPlugin)
+  | .plugins = ((.plugins | map(select((if type == "object" then .id else . end) != "remove.plugin") | if (type == "object" and .id == "opts.plugin") then .mode = "manual" else . end)) + ["added.plugin", {"id": "added.obj", "flag": true}])
+  | .disabledPlugins = (((.disabledPlugins // []) - ["omarchy.audio"]) + ["omarchy.weather"] | unique)
+  | .bar.layout.right = (.bar.layout.right | map(if .id == "omarchy.tray" then .showPassive = false | .maxIcons = 6 else . end) + [{"id": "thirdparty.note"}])
+  | .bar.layout.center = (.bar.layout.center | map(select(.id != "omarchy.media")))
+' "$RESTORED_JSON" > "$RESTORED_JSON.edit" && mv "$RESTORED_JSON.edit" "$RESTORED_JSON"
+
+# Switch mac -> win11 while camouflaged (must not overwrite previous_shell.json or absorb edits into applied_shell.json)
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^save_previous_desktop_state()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^apply_shell_windows()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^apply_waybar_windows()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^project_file()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  save_previous_desktop_state
+  apply_shell_windows
+"
+
+# Verify win11 kept user edits made in macOS mode
+jq -e '.idle.lock == 1200 and .myPlugin.theme == "nord" and (.oldPlugin | not)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: mac->win11 lost top-level edits!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '[.plugins[] | (if type == "object" then .id else . end)] | index("added.plugin") and (index("remove.plugin") | not)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: mac->win11 lost plugin enablement edits!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.bar.layout.right[] | select(.id == "thirdparty.note")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: mac->win11 lost added bar widget!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+
+# Make one more edit while in Windows 11 mode
+echo "win11-dark" > "$STATE_DIR/state"
+jq '.bar.layout.right += [{"id": "win.extra.note"}]' "$RESTORED_JSON" > "$RESTORED_JSON.edit" && mv "$RESTORED_JSON.edit" "$RESTORED_JSON"
+
+# Leave camouflage back to Omarchy
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^restore_shell_from_baseline()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  restore_shell_from_baseline '$BASELINE_PATH'
+"
+
+jq -e '.idle.screensaver == 600 and .idle.lock == 1200' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded idle edit!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.dock.pinned == ["folio", "zen"]' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded dock edit!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.myPlugin.theme == "nord" and (has("oldPlugin") | not)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded top-level plugin config add/delete!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '[.plugins[] | (if type == "object" then .id else . end)] | index("omarchy-undercover") and index("keep.plugin") and index("added.plugin") and index("added.obj") and (index("remove.plugin") | not)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded plugin enable/disable changes!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.plugins[] | select(type == "object" and .id == "opts.plugin" and .mode == "manual" and .count == 2)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded plugin object setting edit!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.plugins[] | select(type == "object" and .id == "added.obj" and .flag == true)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded added object plugin!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.disabledPlugins == ["omarchy.weather"]' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore failed to preserve disabledPlugins add/remove and drop managed omarchy.dock!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.bar.position == "bottom" and .bar.transparent == false and .bar.centerAnchor == "omarchy.clock"' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore failed to restore Omarchy bar appearance!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.bar.layout.right[] | select(.id == "omarchy.tray" and .showPassive == false and .maxIcons == 6)' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded inline widget settings edit!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.bar.layout.right[] | select(.id == "thirdparty.note")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded mac-mode added widget!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.bar.layout.right[] | select(.id == "win.extra.note")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore discarded win11-mode added widget!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.bar.layout.center[0].id == "omarchy-undercover" and .bar.layout.center[1].id == "omarchy.clock" and .bar.layout.center[1].format == "HH:mm"' "$RESTORED_JSON" >/dev/null || { echo "FAIL: restore lost original Omarchy bar layout or slot!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+if [[ -f "$STATE_DIR/applied_shell.json" ]]; then
+  echo "FAIL: applied_shell.json was not cleaned up after restore!" >&2
+  exit 1
+fi
+if jq -e '[.bar.layout[]? | arrays | .[]? | objects | select((.id // "") | test("^(mac|win11)-"))] | length > 0' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: camouflage widgets leaked into restored shell.json!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+echo "✔ All mac->win11->omarchy live edits preserved and camouflage-only changes reverted."
+
+echo "=== 11. Testing omarchy.tray removal in macOS survives mac->win11->omarchy & legacy no-snapshot merge ==="
+cat << 'EOF' > "$HOME/.config/omarchy/shell.json"
+{
+  "version": 1,
+  "idle": { "screensaver": 600, "lock": 900 },
+  "bar": {
+    "position": "top",
+    "transparent": false,
+    "centerAnchor": "omarchy.clock",
+    "layout": {
+      "left": [ { "id": "omarchy.menu" } ],
+      "center": [ { "id": "omarchy.clock" } ],
+      "right": [ { "id": "omarchy-undercover" }, { "id": "omarchy.tray" } ]
+    }
+  },
+  "plugins": [ "omarchy-undercover" ],
+  "disabledPlugins": [ "omarchy.dock" ]
+}
+EOF
+echo "omarchy" > "$STATE_DIR/state"
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^save_previous_desktop_state()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^apply_shell_mac()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^project_file()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  save_previous_desktop_state
+  apply_shell_mac
+"
+echo "mac-dark" > "$STATE_DIR/state"
+jq '.bar.layout.right = (.bar.layout.right | map(select(.id != "omarchy.tray")))' "$RESTORED_JSON" > "$RESTORED_JSON.edit" && mv "$RESTORED_JSON.edit" "$RESTORED_JSON"
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^apply_shell_windows()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^apply_waybar_windows()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^project_file()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+  source <(sed -n '/^restore_shell_from_baseline()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  apply_shell_windows
+  restore_shell_from_baseline '$BASELINE_PATH'
+"
+if jq -e '[.bar.layout[]? | arrays | .[]? | select((if type == "object" then .id else . end) == "omarchy.tray")] | length > 0' "$RESTORED_JSON" >/dev/null; then
+  echo "FAIL: omarchy.tray removal during macOS mode was reverted after win11->omarchy!" >&2
+  cat "$RESTORED_JSON" >&2
+  exit 1
+fi
+jq -e '.disabledPlugins | index("omarchy.dock")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: pre-mode disabled omarchy.dock was lost!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+
+# Legacy 2-way merge (no applied_shell.json): keeps custom idle over preset 150/300 while merging added plugin/disabledPlugins/top-level/widget settings
+rm -f "$STATE_DIR/applied_shell.json"
+cp -f "$RESTORED_JSON" "$STATE_DIR/previous_shell.json"
+cat << 'EOF' > "$HOME/.config/omarchy/shell.json"
+{
+  "version": 1,
+  "idle": { "screensaver": 150, "lock": 300 },
+  "liveOnly": { "v": 42 },
+  "bar": {
+    "position": "top",
+    "transparent": true,
+    "centerAnchor": "",
+    "layout": {
+      "left": [ { "id": "mac-apple" } ],
+      "center": [ { "id": "omarchy.media" } ],
+      "right": [ { "id": "mac-clock" } ]
+    }
+  },
+  "plugins": [ "omarchy-undercover", "legacy.added.plugin" ],
+  "disabledPlugins": [ "omarchy.dock", "omarchy.elsewhen" ]
+}
+EOF
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^restore_shell_from_baseline()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  restore_shell_from_baseline ''
+"
+jq -e '.idle.screensaver == 600 and .idle.lock == 900' "$RESTORED_JSON" >/dev/null || { echo "FAIL: legacy 2-way merge overwrote custom idle with preset 150/300!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.liveOnly.v == 42' "$RESTORED_JSON" >/dev/null || { echo "FAIL: legacy 2-way merge dropped liveOnly key!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.plugins | index("legacy.added.plugin")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: legacy 2-way merge dropped added plugin!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.disabledPlugins | index("omarchy.elsewhen") and index("omarchy.dock")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: legacy 2-way merge dropped disabledPlugins change!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+echo "✔ Widget removal, pre-mode disabled omarchy.dock, and legacy 2-way merge all verified."
+
+echo "=== 12. Testing system-default fallback preserves live changes ==="
+EMPTY_BACKUP_DIR=$(mktemp -d)
+rm -f "$STATE_DIR/previous_shell.json" "$STATE_DIR/applied_shell.json"
+cat << 'EOF' > "$HOME/.config/omarchy/shell.json"
+{
+  "version": 1,
+  "liveFallbackKey": true,
+  "bar": {
+    "position": "top",
+    "transparent": true,
+    "centerAnchor": "",
+    "layout": {
+      "left": [ { "id": "mac-apple" } ],
+      "center": [],
+      "right": [ { "id": "mac-clock" } ]
+    }
+  },
+  "plugins": [ "omarchy-undercover", "fallback.added.plugin" ],
+  "disabledPlugins": [ "omarchy.dock", "omarchy.agents" ]
+}
+EOF
+bash -c "
+  export HOME='$SANDBOX_HOME'
+  export SCRIPT_DIR='$REPO_DIR/scripts'
+  export STATE_DIR='$STATE_DIR'
+  export STATE_FILE='$STATE_DIR/state'
+  export CONFIG_DIR='$CONFIG_DIR'
+  export BACKUP_DIR='$EMPTY_BACKUP_DIR'
+  export BASELINE_FILE='$BASELINE_FILE'
+
+  source '$REPO_DIR/scripts/common.sh'
+  source <(sed -n '/^restore_shell_from_baseline()/,/^}/p' '$REPO_DIR/scripts/omarchy-undercover')
+
+  restore_shell_from_baseline ''
+"
+rm -rf "$EMPTY_BACKUP_DIR"
+jq -e '.liveFallbackKey == true' "$RESTORED_JSON" >/dev/null || { echo "FAIL: system-default fallback dropped liveFallbackKey!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.plugins | index("fallback.added.plugin")' "$RESTORED_JSON" >/dev/null || { echo "FAIL: system-default fallback dropped added plugin!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+jq -e '.disabledPlugins == ["omarchy.agents"]' "$RESTORED_JSON" >/dev/null || { echo "FAIL: system-default fallback dropped disabledPlugins edit!" >&2; cat "$RESTORED_JSON" >&2; exit 1; }
+echo "✔ System-default fallback preserves live changes."
+
 echo "🎉 PASS: All custom plugin preservation and widget visibility checks passed successfully!"
 exit 0
 
