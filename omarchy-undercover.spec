@@ -1,5 +1,5 @@
 Name:           omarchy-undercover
-Version:        8.8.7
+Version:        8.9.0
 Release:        1%{?dist}
 Summary:        Camouflage & desktop transformation suite (macOS & Windows 11 Fluent) for Omarchy Hyprland
 
