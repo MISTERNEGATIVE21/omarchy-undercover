@@ -101,7 +101,9 @@ case "$ACTION" in
             hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "none" })' >/dev/null 2>&1 || hyprctl dispatch fullscreen 0 >/dev/null 2>&1 || true
         elif [[ "$is_float" == "true" ]]; then
             # Minimize active window
-            hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:minimized", follow = false })' >/dev/null 2>&1 || hyprctl dispatch movetoworkspacesilent special:minimized >/dev/null 2>&1 || true
+            local min_cmd="${BASH_SOURCE[0]%/*}/omarchy-undercover-minimize"
+            [[ -x "$min_cmd" ]] || min_cmd="omarchy-undercover-minimize"
+            "$min_cmd" minimize >/dev/null 2>&1 || hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:minimized", follow = false })' >/dev/null 2>&1 || true
         else
             CW=$(( (MW * 72) / 100 ))
             CH=$(( (MH * 75) / 100 ))
@@ -176,7 +178,11 @@ case "$ACTION" in
             *"Bottom-Left"*) "$0" bottom-left ;;
             *"Bottom-Right"*) "$0" bottom-right ;;
             *"Restore"*) "$0" down ;;
-            *"Minimize"*) hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:minimized", follow = false })' 2>/dev/null || hyprctl dispatch movetoworkspacesilent special:minimized 2>/dev/null || true ;;
+            *"Minimize"*)
+                min_cmd="${BASH_SOURCE[0]%/*}/omarchy-undercover-minimize"
+                [[ -x "$min_cmd" ]] || min_cmd="omarchy-undercover-minimize"
+                "$min_cmd" minimize >/dev/null 2>&1 || hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:minimized", follow = false })' 2>/dev/null || true
+                ;;
         esac
         ;;
     *)

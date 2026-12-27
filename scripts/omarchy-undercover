@@ -208,7 +208,11 @@ save_previous_desktop_state() {
         snapshot_managed_file "waybar/style.css" "$prev_cfg"
         snapshot_managed_file "fontconfig/fonts.conf" "$prev_cfg"
         snapshot_managed_file "gtk-3.0/settings.ini" "$prev_cfg"
+        snapshot_managed_file "gtk-3.0/gtk.css" "$prev_cfg"
+        snapshot_managed_file "gtk-3.0/gtk-dark.css" "$prev_cfg"
         snapshot_managed_file "gtk-4.0/settings.ini" "$prev_cfg"
+        snapshot_managed_file "gtk-4.0/gtk.css" "$prev_cfg"
+        snapshot_managed_file "gtk-4.0/gtk-dark.css" "$prev_cfg"
         snapshot_managed_file "xsettingsd/xsettingsd.conf" "$prev_cfg"
         snapshot_managed_file ".gtkrc-2.0" "$prev_cfg" "$HOME"
     fi
@@ -597,7 +601,9 @@ restore_shell_from_baseline() {
     fi
 
     # Reload quickshell cleanly without spawning duplicate supervisors
-    omarchy_reload_quickshell
+    if [[ "${UNDERCOVER_DEFER_RELOAD:-0}" != "1" ]]; then
+        omarchy_reload_quickshell
+    fi
 }
 
 apply_rofi_windows() {
@@ -853,6 +859,54 @@ restore_folio_defaults() {
     fi
 }
 
+apply_gtk_window_controls_css() {
+    local mode="$1" gtk_theme="$2" variant="${3:-dark}"
+    local style_rel="gtk/mac-style.css"
+    [[ "$mode" == "win11" ]] && style_rel="gtk/win11-style.css"
+    local style_src
+    style_src=$(project_file "$style_rel")
+    [[ -n "$style_src" && -f "$style_src" ]] || return 0
+
+    for gtk_dir in "gtk-3.0" "gtk-4.0"; do
+        mkdir -p "$HOME/.config/$gtk_dir"
+        local theme_css=""
+        local sheet="gtk.css"
+        if [[ "$variant" == "dark" ]]; then
+            for tbase in "$HOME/.themes/$gtk_theme/$gtk_dir" "$HOME/.local/share/themes/$gtk_theme/$gtk_dir"; do
+                if [[ -f "$tbase/gtk-dark.css" ]]; then
+                    theme_css="$tbase/gtk-dark.css"
+                    sheet="gtk-dark.css"
+                    break
+                elif [[ -f "$tbase/gtk.css" ]]; then
+                    theme_css="$tbase/gtk.css"
+                    break
+                fi
+            done
+        else
+            for tbase in "$HOME/.themes/$gtk_theme/$gtk_dir" "$HOME/.local/share/themes/$gtk_theme/$gtk_dir"; do
+                if [[ -f "$tbase/gtk.css" ]]; then
+                    theme_css="$tbase/gtk.css"
+                    break
+                fi
+            done
+        fi
+
+        local header=""
+        if [[ -n "$theme_css" && ( "$mode" == "mac" || "$gtk_dir" == "gtk-4.0" ) ]]; then
+            header="@import url(\"file://${theme_css}\");"$'\n\n'
+        fi
+
+        {
+            printf '%s' "$header"
+            cat "$style_src"
+        } > "$HOME/.config/$gtk_dir/gtk.css"
+        {
+            printf '%s' "$header"
+            cat "$style_src"
+        } > "$HOME/.config/$gtk_dir/gtk-dark.css"
+    done
+}
+
 sync_undercover_themes() {
     local src
     src=$(project_file "omarchy-theme")
@@ -1045,6 +1099,108 @@ restore_stock_omarchy_dock() {
     rm -f "$STATE_DIR/previous_stock_dock_state" "$CONFIG_DIR/previous_stock_dock_state" 2>/dev/null || true
 }
 
+# ---------------------------------------------------------------------------
+# Fullscreen Transition Overlay (hides reload flicker with soothing messages)
+# ---------------------------------------------------------------------------
+_TRANSITION_OVERLAY_ACTIVE=0
+_TRANSITION_OVERLAY_PID=""
+_TRANSITION_OVERLAY_FILE=""
+_TRANSITION_OVERLAY_MODE=""
+_TRANSITION_OVERLAY_VARIANT="dark"
+
+transition_overlay_write_json() {
+    local mode="$1" variant="$2" phase="$3" status="$4" done_title="${5:-}" done_subtitle="${6:-}"
+    [[ -n "${_TRANSITION_OVERLAY_FILE:-}" ]] || return 0
+    local tmp="${_TRANSITION_OVERLAY_FILE}.tmp.$$"
+    if command_exists jq; then
+        jq -n -c \
+            --arg mode "$mode" \
+            --arg variant "$variant" \
+            --arg phase "$phase" \
+            --arg status "$status" \
+            --arg doneTitle "$done_title" \
+            --arg doneSubtitle "$done_subtitle" \
+            '{mode:$mode, variant:$variant, phase:$phase, status:$status, doneTitle:$doneTitle, doneSubtitle:$doneSubtitle}' > "$tmp" 2>/dev/null || return 0
+    elif command_exists python3; then
+        python3 -c 'import json,sys; print(json.dumps({"mode":sys.argv[1],"variant":sys.argv[2],"phase":sys.argv[3],"status":sys.argv[4],"doneTitle":sys.argv[5],"doneSubtitle":sys.argv[6]}))' \
+            "$mode" "$variant" "$phase" "$status" "$done_title" "$done_subtitle" > "$tmp" 2>/dev/null || return 0
+    else
+        return 0
+    fi
+    mv -f "$tmp" "$_TRANSITION_OVERLAY_FILE"
+}
+
+transition_overlay_start() {
+    local mode="$1" variant="${2:-dark}" status="${3:-}"
+    if (( _TRANSITION_OVERLAY_ACTIVE )); then
+        transition_overlay_update "$status"
+        return 0
+    fi
+    [[ "${UNDERCOVER_NO_OVERLAY:-0}" != "1" ]] || return 0
+    [[ -n "${WAYLAND_DISPLAY:-}" ]] || return 0
+    command_exists quickshell || return 0
+
+    local overlay_dir
+    overlay_dir=$(project_file "quickshell/transition-overlay")
+    if [[ -z "$overlay_dir" || ! -f "$overlay_dir/shell.qml" ]]; then
+        return 0
+    fi
+
+    _TRANSITION_OVERLAY_MODE="$mode"
+    _TRANSITION_OVERLAY_VARIANT="$variant"
+    _TRANSITION_OVERLAY_FILE="${XDG_RUNTIME_DIR:-/tmp}/omarchy-undercover-transition-$$.json"
+    rm -f "$_TRANSITION_OVERLAY_FILE" "${_TRANSITION_OVERLAY_FILE}.ready" 2>/dev/null || true
+
+    transition_overlay_write_json "$mode" "$variant" "active" "$status"
+    UNDERCOVER_TRANSITION_FILE="$_TRANSITION_OVERLAY_FILE" setsid -f quickshell -p "$overlay_dir" >/dev/null 2>&1 || true
+    _TRANSITION_OVERLAY_PID=$(pgrep -n -f "quickshell.*transition-overlay" 2>/dev/null || true)
+    _TRANSITION_OVERLAY_ACTIVE=1
+    trap 'transition_overlay_cleanup' EXIT
+
+    # Wait until the overlay has faded to opaque before killing bars or reloading Hyprland
+    local waited=0
+    while [[ ! -f "${_TRANSITION_OVERLAY_FILE}.ready" && $waited -lt 30 ]]; do
+        sleep 0.04
+        waited=$((waited + 1))
+    done
+}
+
+transition_overlay_update() {
+    (( _TRANSITION_OVERLAY_ACTIVE )) || return 0
+    transition_overlay_write_json "$_TRANSITION_OVERLAY_MODE" "$_TRANSITION_OVERLAY_VARIANT" "active" "${1:-}"
+}
+
+transition_overlay_finish() {
+    local done_title="${1:-}" done_subtitle="${2:-}"
+    (( _TRANSITION_OVERLAY_ACTIVE )) || return 0
+    transition_overlay_write_json "$_TRANSITION_OVERLAY_MODE" "$_TRANSITION_OVERLAY_VARIANT" "done" "" "$done_title" "$done_subtitle"
+    _TRANSITION_OVERLAY_ACTIVE=0
+
+    # Wait briefly for the welcome hold + fade-out to complete cleanly
+    local waited=0
+    while [[ $waited -lt 30 ]]; do
+        if ! pgrep -f "quickshell.*transition-overlay" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 0.05
+        waited=$((waited + 1))
+    done
+    rm -f "$_TRANSITION_OVERLAY_FILE" "${_TRANSITION_OVERLAY_FILE}.ready" "${_TRANSITION_OVERLAY_FILE}.tmp."* 2>/dev/null || true
+    _TRANSITION_OVERLAY_FILE=""
+    _TRANSITION_OVERLAY_PID=""
+}
+
+transition_overlay_cleanup() {
+    if (( _TRANSITION_OVERLAY_ACTIVE )) && [[ -n "${_TRANSITION_OVERLAY_FILE:-}" ]]; then
+        transition_overlay_write_json "$_TRANSITION_OVERLAY_MODE" "$_TRANSITION_OVERLAY_VARIANT" "done" "" "" ""
+        _TRANSITION_OVERLAY_ACTIVE=0
+    fi
+    if [[ -n "${_TRANSITION_OVERLAY_FILE:-}" ]]; then
+        local f="$_TRANSITION_OVERLAY_FILE"
+        ( sleep 1.2; rm -f "$f" "${f}.ready" "${f}.tmp."* 2>/dev/null || true ) >/dev/null 2>&1 &
+    fi
+}
+
 switch_to_mac() {
     cleanup_runtime_dir
     local variant="dark"
@@ -1068,6 +1224,7 @@ switch_to_mac() {
         color_scheme="prefer-light"
     fi
 
+    transition_overlay_start "mac" "$variant" "Saving your current workspace..."
     msg "Switching to Apple macOS ($variant)..."
     save_previous_desktop_state
     if [[ ! -f "$BASELINE_FILE" ]]; then
@@ -1080,6 +1237,7 @@ switch_to_mac() {
     rm -f "$HOME/.local/state/omarchy/toggles/bar-off" 2>/dev/null || true
 
     # Toggle off official stock lock screen and idle daemon (so Undercover takes over)
+    transition_overlay_update "Applying macOS appearance & theme..."
     disable_stock_lock_and_idle
     hide_stock_omarchy_dock
 
@@ -1104,7 +1262,7 @@ switch_to_mac() {
         gsettings set org.gnome.desktop.interface color-scheme "$color_scheme" 2>/dev/null || true
     fi
 
-    # 2. GTK 3.0 & 4.0 settings.ini
+    # 2. GTK 3.0 & 4.0 settings.ini + window control CSS
     for gtk_dir in "gtk-3.0" "gtk-4.0"; do
         mkdir -p "$HOME/.config/$gtk_dir"
         cat > "$HOME/.config/$gtk_dir/settings.ini" << EOF
@@ -1118,6 +1276,7 @@ gtk-application-prefer-dark-theme=$([ "$color_scheme" = "prefer-dark" ] && echo 
 gtk-decoration-layout=close,minimize,maximize:
 EOF
     done
+    apply_gtk_window_controls_css "mac" "$gtk_theme" "$variant"
 
     # 3. GTK 2.0 (~/.gtkrc-2.0)
     cat > "$HOME/.gtkrc-2.0" << EOF
@@ -1144,6 +1303,7 @@ EOF
     apply_fontconfig_macos
 
     # Deploy shell configuration (Quickshell or Waybar)
+    transition_overlay_update "Setting up Menu Bar, Dock & wallpaper..."
     apply_shell_mac
 
     # Apply wallpaper
@@ -1169,6 +1329,7 @@ EOF
         omarchy-play-sound mac-switch 2>/dev/null || true
     fi
 
+    transition_overlay_update "Polishing window controls..."
     omarchy_reload_bar
     enable_undercover_hyprland "mac" 2>/dev/null || true
 
@@ -1189,6 +1350,10 @@ EOF
         fi
     fi
 
+    if (( _TRANSITION_OVERLAY_ACTIVE )); then
+        sleep 0.6
+    fi
+    transition_overlay_finish "Ready" "Welcome to macOS"
     msg "Switched to Apple macOS ($variant) — done!"
 }
 
@@ -1199,6 +1364,7 @@ switch_to_win11() {
         variant="light"
     fi
 
+    transition_overlay_start "win11" "$variant" "Saving your current workspace..."
     msg "Switching to Windows 11 ($variant)..."
     pkill -9 -f "mac-dock" 2>/dev/null || true
     pkill -9 -f "omarchy-mac-dock" 2>/dev/null || true
@@ -1214,6 +1380,7 @@ switch_to_win11() {
     write_setting "THEME_VARIANT" "$variant"
     write_setting "LAST_UNDERCOVER_MODE" "win11-$variant"
     rm -f "$HOME/.local/state/omarchy/toggles/bar-off" 2>/dev/null || true
+    transition_overlay_update "Applying Windows 11 appearance & theme..."
     disable_stock_lock_and_idle
     hide_stock_omarchy_dock
 
@@ -1249,7 +1416,7 @@ switch_to_win11() {
         gsettings set org.gnome.desktop.interface color-scheme "$color_scheme" 2>/dev/null || true
     fi
 
-    # 2. GTK 3.0 & 4.0 settings.ini
+    # 2. GTK 3.0 & 4.0 settings.ini + window control CSS
     for gtk_dir in "gtk-3.0" "gtk-4.0"; do
         mkdir -p "$HOME/.config/$gtk_dir"
         cat > "$HOME/.config/$gtk_dir/settings.ini" << EOF
@@ -1263,6 +1430,7 @@ gtk-application-prefer-dark-theme=$([ "$color_scheme" = "prefer-dark" ] && echo 
 gtk-decoration-layout=:minimize,maximize,close
 EOF
     done
+    apply_gtk_window_controls_css "win11" "$gtk_theme" "$variant"
 
     # 3. GTK 2.0 (~/.gtkrc-2.0)
     cat > "$HOME/.gtkrc-2.0" << EOF
@@ -1289,6 +1457,7 @@ EOF
     apply_fontconfig_windows
 
     # Deploy shell configuration (Quickshell or Waybar)
+    transition_overlay_update "Setting up Taskbar & window controls..."
     apply_shell_windows
 
     # Apply wallpaper
@@ -1305,8 +1474,13 @@ EOF
         omarchy-play-sound win11-switch 2>/dev/null || true
     fi
 
+    transition_overlay_update "Finalizing Windows 11 desktop..."
     omarchy_reload_bar
     enable_undercover_hyprland "windows" 2>/dev/null || true
+    if (( _TRANSITION_OVERLAY_ACTIVE )); then
+        sleep 0.5
+    fi
+    transition_overlay_finish "Welcome" "Windows 11 is ready"
     msg "Switched to Windows 11 ($variant) — done!"
 }
 
@@ -1322,7 +1496,13 @@ restore_desktop_state() {
     cleanup_runtime_dir
     local baseline="${1:-}"
 
-    # 1. Terminate all disguise flyouts, popups, and dock processes
+    local started_overlay_here=0
+    if (( ! _TRANSITION_OVERLAY_ACTIVE )); then
+        transition_overlay_start "omarchy" "dark" "Cleaning up disguise surfaces..."
+        started_overlay_here=1
+    fi
+
+    # 1. Terminate all disguise flyouts, popups, and dock processes behind the overlay
     pkill -9 -f "mac-dock" 2>/dev/null || true
     pkill -9 -f "omarchy-mac-dock" 2>/dev/null || true
     pkill -9 -f "mac-island" 2>/dev/null || true
@@ -1330,9 +1510,9 @@ restore_desktop_state() {
     pkill -f "quickshell.*mac-" 2>/dev/null || true
     pkill -f "quickshell.*win11-" 2>/dev/null || true
     pkill -f "omarchy-win11-startmenu" 2>/dev/null || true
+    pkill -f "omarchy-undercover-tracker" 2>/dev/null || true
     killall swaybg 2>/dev/null || true
     pkill -x swaybg 2>/dev/null || true
-    disable_undercover_hyprland 2>/dev/null || true
 
     # Restore official stock lock screen and idle daemon
     restore_stock_lock_and_idle
@@ -1362,7 +1542,11 @@ restore_desktop_state() {
     restore_managed_file "waybar/style.css" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" || true
     restore_managed_file "fontconfig/fonts.conf" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_fontconfig=1 || true
     restore_managed_file "gtk-3.0/settings.ini" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_gtk3=1 || true
+    restore_managed_file "gtk-3.0/gtk.css" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" || true
+    restore_managed_file "gtk-3.0/gtk-dark.css" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" || true
     restore_managed_file "gtk-4.0/settings.ini" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_gtk4=1 || true
+    restore_managed_file "gtk-4.0/gtk.css" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" || true
+    restore_managed_file "gtk-4.0/gtk-dark.css" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" || true
     restore_managed_file "xsettingsd/xsettingsd.conf" "$prev_cfg_dir" "$HOME/.config" "$fallback_cfg_dir" && restored_xsettingsd=1 || true
     restore_managed_file ".gtkrc-2.0" "$prev_cfg_dir" "$HOME" "$fallback_cfg_dir" "gtkrc-2.0" && restored_gtk2=1 || true
 
@@ -1410,9 +1594,11 @@ restore_desktop_state() {
     fi
 
     if [[ -n "$target_theme" ]] && command_exists omarchy-theme-set; then
+        transition_overlay_update "Restoring your original theme..."
         msg "Restoring Omarchy theme: $target_theme"
         OMARCHY_THEME_WAIT=1 omarchy-theme-set "$target_theme" 2>/dev/null || true
     elif [[ -n "$target_theme" ]] && command_exists omarchy; then
+        transition_overlay_update "Restoring your original theme..."
         msg "Restoring Omarchy theme: $target_theme"
         OMARCHY_THEME_WAIT=1 omarchy theme set "$target_theme" 2>/dev/null || true
     fi
@@ -1524,14 +1710,23 @@ EOF
         omarchy theme bg set "$prev_bg" 2>/dev/null || true
     fi
 
-    # 6. Restore shell.json and Folio defaults
-    restore_shell_from_baseline "$baseline"
+    # 6. Restore shell.json and Folio defaults (defer reload so bar & Hyprland each reload once)
+    transition_overlay_update "Bringing back your bar & dock..."
+    UNDERCOVER_DEFER_RELOAD=1 restore_shell_from_baseline "$baseline"
     restore_stock_omarchy_dock
     restore_folio_defaults
 
-    # 7. Reload bar and hyprland
+    # 7. Reload bar once and Hyprland once (disable_undercover_hyprland reloads titlebars + Hyprland)
+    transition_overlay_update "Refreshing your workspace..."
     omarchy_reload_bar
-    omarchy_reload_hyprland
+    disable_undercover_hyprland 2>/dev/null || true
+
+    if (( started_overlay_here || _TRANSITION_OVERLAY_ACTIVE )); then
+        sleep 0.5
+    fi
+    if (( started_overlay_here )); then
+        transition_overlay_finish "Welcome back" "Your original desktop is restored"
+    fi
 
     if command_exists omarchy-notification-send; then
         omarchy-notification-send "Omarchy" "Restored original desktop (Theme: ${target_theme:-Default})" -t 3000 2>/dev/null || true
@@ -1539,6 +1734,7 @@ EOF
 }
 
 switch_to_omarchy() {
+    transition_overlay_start "omarchy" "dark" "Restoring original Omarchy desktop..."
     msg "Restoring original Omarchy desktop..."
     set_state "omarchy"
     write_setting "MODE" "omarchy"
@@ -1548,9 +1744,8 @@ switch_to_omarchy() {
         baseline=$(cat "$BASELINE_FILE" 2>/dev/null | tr -d '\r\n')
     fi
 
-    pkill -f "quickshell.*mac-dock" 2>/dev/null || true
-    pkill -f "omarchy-undercover-tracker" 2>/dev/null || true
     restore_desktop_state "$baseline"
+    transition_overlay_finish "Welcome back" "Your original desktop is restored"
     msg "Restored original Omarchy desktop!"
 }
 
@@ -1559,6 +1754,7 @@ switch_to_hyprland() {
 }
 
 restore_baseline() {
+    transition_overlay_start "omarchy" "dark" "Restoring system from baseline backup..."
     msg "Restoring system from baseline backup..."
     set_state "omarchy"
     write_setting "MODE" "omarchy"
@@ -1571,6 +1767,7 @@ restore_baseline() {
     UNDERCOVER_FORCE_BASELINE=1 restore_desktop_state "$baseline"
 
     clear_state
+    transition_overlay_finish "Welcome back" "Baseline desktop restored"
     msg "Baseline restored successfully."
 }
 

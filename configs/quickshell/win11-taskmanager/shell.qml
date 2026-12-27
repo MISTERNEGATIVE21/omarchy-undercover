@@ -394,7 +394,7 @@ ShellRoot {
                   anchors.fill: parent
                   hoverEnabled: true
                   onClicked: {
-                    Quickshell.execDetached(["omarchy-undercover-minimize"])
+                    // PanelWindow overlay cannot be moved to special:minimized; close it without minimizing the window behind it
                     taskManagerWindow.closeManager()
                   }
                 }

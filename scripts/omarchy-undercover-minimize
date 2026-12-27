@@ -4,9 +4,9 @@
 # Omarchy Undercover - Minimize & Restore Window (Win+M / Cmd+M)
 # License: GPL-3.0-or-later
 #
-# omarchy:summary=Minimize or restore the active window to/from minimized workspace
-# omarchy:args=[toggle | restore | address]
-# omarchy:examples=omarchy-undercover-minimize
+# omarchy:summary=Minimize or restore windows to/from special:minimized
+# omarchy:args=[minimize [address] | restore [address] | toggle | address]
+# omarchy:examples=omarchy-undercover-minimize | omarchy-undercover-minimize minimize 0x1234
 # ==============================================================================
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/undercover"
@@ -18,75 +18,344 @@ if ! command -v hyprctl >/dev/null 2>&1; then
     exit 1
 fi
 
-move_window_to_ws() {
-    local addr="$1" ws="$2"
-    if [[ ! "$addr" =~ ^0x[0-9a-fA-F]+$ ]]; then
+normalize_addr() {
+    local raw="${1#address:}"
+    raw="${raw,,}"
+    if [[ ! "$raw" =~ ^0x[0-9a-f]+$ ]]; then
         return 1
     fi
-    if [[ "$ws" == "current" || -z "$ws" ]]; then
-        ws=$(hyprctl activeworkspace -j 2>/dev/null | python3 -c 'import sys, json; print(json.load(sys.stdin).get("id", 1))' 2>/dev/null || echo "1")
-    fi
-    if [[ ! "$ws" =~ ^[0-9a-zA-Z_:-]+$ ]]; then
-        ws="1"
-    fi
-    if hyprctl dispatch "hl.dsp.window.move({ window = \"address:$addr\", workspace = \"$ws\", follow = false })" >/dev/null 2>&1; then
-        :
-    else
-        hyprctl dispatch movetoworkspacesilent "$ws,address:$addr" >/dev/null 2>&1 || true
-    fi
-    if [[ "$ws" == "special:minimized" ]]; then
-        # Switch focus to the next window on the current workspace
-        hyprctl dispatch "hl.dsp.window.cycle_next()" >/dev/null 2>&1 || hyprctl dispatch cyclenext >/dev/null 2>&1 || true
-    else
-        # Restore focus to the window being restored
-        hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$addr" >/dev/null 2>&1 || true
-    fi
+    printf '%s' "$raw"
 }
 
-# If a specific window address was requested to restore
-if [[ "${1:-}" == "address:"* ]] || [[ "${1:-}" == "0x"* ]]; then
-    target_addr="${1#address:}"
-    if [[ ! "$target_addr" =~ ^0x[0-9a-fA-F]+$ ]]; then
-        exit 1
+hypr_dispatch() {
+    local lua_expr="$1"
+    shift || true
+    local out rc
+    out=$(hyprctl dispatch "$lua_expr" 2>&1)
+    rc=$?
+    if (( rc == 0 )) && [[ "$out" != error:* ]]; then
+        return 0
     fi
-    if [[ -f "$STATE_FILE" ]]; then
-        grep -v "^$target_addr " "$STATE_FILE" > "$STATE_FILE.tmp" 2>/dev/null || true
-        mv -f "$STATE_FILE.tmp" "$STATE_FILE"
+    if (( $# > 0 )); then
+        hyprctl dispatch "$@" >/dev/null 2>&1 || return 1
+        return 0
     fi
-    move_window_to_ws "$target_addr" "current"
-    exit 0
-fi
+    return 1
+}
 
-# If state file exists and has entries, restore the last minimized window
-if [[ -f "$STATE_FILE" && -s "$STATE_FILE" ]]; then
-    # Read last line
-    last_line=$(tail -n 1 "$STATE_FILE")
-    read -r address workspace <<< "$last_line"
-    if [[ -n "$address" ]]; then
-        # Remove last line
-        sed -i '$d' "$STATE_FILE"
-        [[ ! -s "$STATE_FILE" ]] && rm -f "$STATE_FILE"
-        move_window_to_ws "$address" "$workspace"
-        exit 0
-    fi
-fi
-
-# Otherwise, minimize the active window
-active=$(hyprctl activewindow -j 2>/dev/null)
-read -r address workspace <<< "$(printf '%s' "$active" | python3 -c '
-import json, sys
+get_active_window_info() {
+    hyprctl activewindow -j 2>/dev/null | python3 -c '
+import json, re, sys
 try:
     w = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
-if w and w.get("mapped"):
-    print(w.get("address", ""), w.get("workspace", {}).get("id", 1))
-')"
+if not isinstance(w, dict) or not w.get("mapped"):
+    sys.exit(0)
+addr = str(w.get("address") or "").strip().lower()
+if not addr.startswith("0x"):
+    sys.exit(0)
+ws = w.get("workspace") or {}
+ws_id = ws.get("id", 0)
+ws_name = str(ws.get("name") or "")
+tag_ws = ""
+for t in (w.get("tags") or []):
+    m = re.match(r"^omarchy-minimized-from-([0-9]+)$", str(t))
+    if m:
+        tag_ws = m.group(1)
+        break
+print(addr, ws_id, ws_name or "-", tag_ws or "-")
+'
+}
 
-if [[ -z "$address" || "$address" == "null" ]]; then
-    exit 0
-fi
-[[ -z "$workspace" ]] && workspace="1"
+get_window_info() {
+    local target="$1"
+    hyprctl clients -j 2>/dev/null | python3 -c '
+import json, re, sys
+target = sys.argv[1].lower()
+try:
+    clients = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+if not isinstance(clients, list):
+    sys.exit(0)
+for w in clients:
+    addr = str(w.get("address") or "").strip().lower()
+    if addr == target:
+        ws = w.get("workspace") or {}
+        ws_id = ws.get("id", 0)
+        ws_name = str(ws.get("name") or "")
+        mapped = 1 if w.get("mapped") else 0
+        tag_ws = ""
+        for t in (w.get("tags") or []):
+            m = re.match(r"^omarchy-minimized-from-([0-9]+)$", str(t))
+            if m:
+                tag_ws = m.group(1)
+                break
+        print(addr, ws_id, ws_name or "-", mapped, tag_ws or "-")
+        break
+' "$target"
+}
 
-echo "$address $workspace" >> "$STATE_FILE"
-move_window_to_ws "$address" "special:minimized"
+get_active_workspace_id() {
+    hyprctl activeworkspace -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    ws = json.load(sys.stdin)
+    ws_id = ws.get("id", 1)
+    print(ws_id if isinstance(ws_id, int) and ws_id > 0 else 1)
+except Exception:
+    print(1)
+' 2>/dev/null || echo "1"
+}
+
+state_lookup_workspace() {
+    local target="$1"
+    [[ -f "$STATE_FILE" ]] || return 1
+    local addr ws found=""
+    while read -r addr ws _; do
+        if [[ "${addr,,}" == "$target" && "$ws" =~ ^[0-9]+$ && "$ws" -gt 0 ]]; then
+            found="$ws"
+        fi
+    done < "$STATE_FILE"
+    if [[ -n "$found" ]]; then
+        printf '%s' "$found"
+        return 0
+    fi
+    return 1
+}
+
+state_remove_entry() {
+    local target="$1"
+    [[ -f "$STATE_FILE" ]] || return 0
+    local tmp="$STATE_FILE.tmp.$$"
+    : > "$tmp"
+    local addr ws rest
+    while read -r addr ws rest; do
+        [[ -z "$addr" ]] && continue
+        if [[ "${addr,,}" != "$target" ]]; then
+            printf '%s %s%s\n' "$addr" "$ws" "${rest:+ $rest}" >> "$tmp"
+        fi
+    done < "$STATE_FILE"
+    if [[ -s "$tmp" ]]; then
+        mv -f "$tmp" "$STATE_FILE"
+    else
+        rm -f "$tmp" "$STATE_FILE"
+    fi
+}
+
+state_record_entry() {
+    local target="$1" ws="$2"
+    state_remove_entry "$target"
+    printf '%s %s\n' "$target" "$ws" >> "$STATE_FILE"
+}
+
+clear_minimized_from_tags() {
+    local addr="$1"
+    local tags
+    tags=$(hyprctl clients -j 2>/dev/null | python3 -c '
+import json, re, sys
+target = sys.argv[1].lower()
+try:
+    clients = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for w in clients:
+    if str(w.get("address") or "").strip().lower() == target:
+        for t in (w.get("tags") or []):
+            t = str(t)
+            if re.match(r"^omarchy-minimized-from-[0-9]+$", t):
+                print(t)
+        break
+' "$addr")
+    while read -r tag; do
+        [[ -n "$tag" ]] || continue
+        hypr_dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$addr\" })" || true
+    done <<< "$tags"
+}
+
+tag_minimized_from() {
+    local addr="$1" ws="$2"
+    [[ "$ws" =~ ^[0-9]+$ && "$ws" -gt 0 ]] || return 0
+    clear_minimized_from_tags "$addr"
+    hypr_dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$ws\", window = \"address:$addr\" })" || true
+}
+
+focus_workspace_no_warp() {
+    local ws="$1"
+    [[ "$ws" =~ ^[0-9]+$ && "$ws" -gt 0 ]] || return 0
+    if hyprctl eval "
+        local focus = hl.dsp.focus({ workspace = \"$ws\" })
+        if hl.get_config('cursor.no_warps') then
+            return hl.dispatch(focus)
+        end
+        hl.config({ cursor = { no_warps = true } })
+        local ok, result = pcall(hl.dispatch, focus)
+        hl.config({ cursor = { no_warps = false } })
+        if not ok then error(result) end
+        return result
+    " >/dev/null 2>&1; then
+        return 0
+    fi
+    hypr_dispatch "hl.dsp.focus({ workspace = \"$ws\" })" workspace "$ws" || true
+}
+
+move_window_to_ws() {
+    local addr="$1" ws="$2"
+    if [[ "$ws" == "current" || -z "$ws" ]]; then
+        ws=$(get_active_workspace_id)
+    fi
+    if [[ ! "$ws" =~ ^[0-9a-zA-Z_:-]+$ ]]; then
+        ws="1"
+    fi
+    hypr_dispatch "hl.dsp.window.move({ window = \"address:$addr\", workspace = \"$ws\", follow = false })" \
+        movetoworkspacesilent "$ws,address:$addr" || return 1
+}
+
+minimize_window() {
+    local raw_addr="${1:-}"
+    local addr="" ws_id="" ws_name="" mapped="" tag_ws=""
+
+    if [[ -n "$raw_addr" ]]; then
+        addr=$(normalize_addr "$raw_addr") || return 1
+        local info
+        info=$(get_window_info "$addr")
+        read -r addr ws_id ws_name mapped tag_ws <<< "$info"
+        [[ -n "$addr" && "$mapped" == "1" ]] || return 0
+    else
+        local info
+        info=$(get_active_window_info)
+        read -r addr ws_id ws_name tag_ws <<< "$info"
+        [[ -n "$addr" ]] || return 0
+    fi
+
+    # Already minimized
+    if [[ "$ws_name" == "special:minimized" || ( "$ws_id" =~ ^-?[0-9]+$ && "$ws_id" -lt 0 && "$ws_name" == *"minimized"* ) ]]; then
+        return 0
+    fi
+    if [[ ! "$ws_id" =~ ^[0-9]+$ || "$ws_id" -le 0 ]]; then
+        ws_id=$(get_active_workspace_id)
+    fi
+
+    state_record_entry "$addr" "$ws_id"
+    tag_minimized_from "$addr" "$ws_id"
+    move_window_to_ws "$addr" "special:minimized" || return 1
+    focus_workspace_no_warp "$ws_id"
+}
+
+restore_window() {
+    local raw_addr="$1"
+    local addr
+    addr=$(normalize_addr "$raw_addr") || return 1
+
+    local info found_addr="" ws_id="" ws_name="" mapped="" tag_ws=""
+    info=$(get_window_info "$addr")
+    read -r found_addr ws_id ws_name mapped tag_ws <<< "$info"
+
+    local target_ws=""
+    if [[ -n "$found_addr" ]]; then
+        target_ws=$(state_lookup_workspace "$addr" 2>/dev/null || true)
+        if [[ -z "$target_ws" && "$tag_ws" =~ ^[0-9]+$ && "$tag_ws" -gt 0 ]]; then
+            target_ws="$tag_ws"
+        fi
+    fi
+    state_remove_entry "$addr"
+    [[ -n "$found_addr" ]] || return 0
+
+    if [[ -z "$target_ws" ]]; then
+        if [[ "$ws_id" =~ ^[0-9]+$ && "$ws_id" -gt 0 ]]; then
+            target_ws="$ws_id"
+        else
+            target_ws=$(get_active_workspace_id)
+        fi
+    fi
+
+    clear_minimized_from_tags "$addr"
+    move_window_to_ws "$addr" "$target_ws" || return 1
+    focus_workspace_no_warp "$target_ws"
+    hypr_dispatch "hl.dsp.focus({ window = \"address:$addr\" })" focuswindow "address:$addr" || true
+    hypr_dispatch "hl.dsp.window.bring_to_top()" bringactivetotop || true
+}
+
+restore_last_minimized() {
+    # 1. Try state file entries from newest to oldest, pruning closed or already-restored entries
+    if [[ -f "$STATE_FILE" && -s "$STATE_FILE" ]]; then
+        local -a lines=()
+        mapfile -t lines < "$STATE_FILE"
+        local i addr ws ws_id ws_name mapped tag_ws found_addr info
+        for (( i=${#lines[@]}-1; i>=0; i-- )); do
+            read -r addr ws _ <<< "${lines[$i]}"
+            addr=$(normalize_addr "$addr" 2>/dev/null) || continue
+            info=$(get_window_info "$addr")
+            read -r found_addr ws_id ws_name mapped tag_ws <<< "$info"
+            if [[ -z "$found_addr" ]] || [[ "$ws_name" != "special:minimized" && ! ( "$ws_id" =~ ^-?[0-9]+$ && "$ws_id" -lt 0 && "$ws_name" == *"minimized"* ) ]]; then
+                state_remove_entry "$addr"
+                continue
+            fi
+            restore_window "$addr"
+            return $?
+        done
+    fi
+
+    # 2. Fall back to any window sitting on special:minimized (e.g. minimized via titlebar)
+    local fallback_addr
+    fallback_addr=$(hyprctl clients -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    clients = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for w in reversed(clients if isinstance(clients, list) else []):
+    ws = w.get("workspace") or {}
+    ws_name = str(ws.get("name") or "")
+    ws_id = ws.get("id", 0)
+    if ws_name == "special:minimized" or (isinstance(ws_id, int) and ws_id < 0 and "minimized" in ws_name):
+        addr = str(w.get("address") or "").strip().lower()
+        if addr.startswith("0x"):
+            print(addr)
+            break
+')
+    if [[ -n "$fallback_addr" ]]; then
+        restore_window "$fallback_addr"
+        return $?
+    fi
+    return 0
+}
+
+cmd="${1:-toggle}"
+case "$cmd" in
+    minimize|--minimize)
+        minimize_window "${2:-}"
+        ;;
+    restore|--restore)
+        if [[ -n "${2:-}" ]]; then
+            restore_window "$2"
+        else
+            restore_last_minimized
+        fi
+        ;;
+    address:*|0x*|0X*)
+        target_addr=$(normalize_addr "$cmd") || exit 1
+        info=$(get_window_info "$target_addr")
+        read -r found_addr ws_id ws_name mapped tag_ws <<< "$info"
+        [[ -n "$found_addr" ]] || exit 0
+        if [[ "$ws_name" == "special:minimized" || ( "$ws_id" =~ ^-?[0-9]+$ && "$ws_id" -lt 0 && "$ws_name" == *"minimized"* ) ]]; then
+            restore_window "$found_addr"
+        else
+            minimize_window "$found_addr"
+        fi
+        ;;
+    toggle|--toggle|"")
+        active_info=$(get_active_window_info)
+        read -r active_addr active_ws active_ws_name _ <<< "$active_info"
+        if [[ -n "$active_addr" && "$active_ws" =~ ^[0-9]+$ && "$active_ws" -gt 0 ]]; then
+            minimize_window "$active_addr"
+        else
+            restore_last_minimized
+        fi
+        ;;
+    *)
+        echo "Usage: $0 [minimize [address] | restore [address] | toggle | address]" >&2
+        exit 1
+        ;;
+esac

@@ -389,7 +389,7 @@ ShellRoot {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: settingsWin.runCmd("omarchy-undercover-minimize 2>/dev/null || hyprctl dispatch movetoworkspacesilent special:minimized 2>/dev/null || true")
+                  onClicked: settingsWin.runCmd("omarchy-undercover-minimize minimize 2>/dev/null || hyprctl dispatch movetoworkspacesilent special:minimized 2>/dev/null || true")
                 }
               }
 

@@ -175,7 +175,7 @@ BarWidget {
     }
     if (wsId < 0) {
       var minScript = root.configDir + "/scripts/omarchy-undercover-minimize"
-      Quickshell.execDetached([minScript, rawAddr])
+      Quickshell.execDetached([minScript, "restore", rawAddr])
       refreshTimer.restart()
       return
     }
@@ -882,7 +882,15 @@ BarWidget {
                 return
               } else if (clients.length === 1 && itemBox.activeClient) {
                 if (itemBox.appFocused) {
-                  root.runCmd("omarchy-undercover-minimize")
+                  var focusAddr = String(itemBox.activeClient.address || "").toLowerCase().trim()
+                  if (focusAddr && !focusAddr.startsWith("0x")) focusAddr = "0x" + focusAddr
+                  var minScript = root.configDir + "/scripts/omarchy-undercover-minimize"
+                  if (/^0x[0-9a-f]+$/.test(focusAddr)) {
+                    Quickshell.execDetached([minScript, "minimize", focusAddr])
+                  } else {
+                    Quickshell.execDetached([minScript, "minimize"])
+                  }
+                  refreshTimer.restart()
                 } else {
                   root.shiftToClient(itemBox.activeClient)
                 }
@@ -1315,7 +1323,15 @@ BarWidget {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                           if (clientObj && clientObj.address) {
-                            Quickshell.execDetached(["omarchy-undercover-minimize", clientObj.address])
+                            var targetAddr = String(clientObj.address).toLowerCase().trim()
+                            if (!targetAddr.startsWith("0x")) targetAddr = "0x" + targetAddr
+                            if (/^0x[0-9a-f]+$/.test(targetAddr)) {
+                              var minScript = root.configDir + "/scripts/omarchy-undercover-minimize"
+                              var targetWsId = (clientObj.workspace && clientObj.workspace.id !== undefined) ? parseInt(clientObj.workspace.id) : 0
+                              Quickshell.execDetached([minScript, targetWsId < 0 ? "restore" : "minimize", targetAddr])
+                              refreshTimer.restart()
+                              root.hidePreview(true)
+                            }
                           }
                         }
                       }
@@ -1413,7 +1429,9 @@ BarWidget {
 
                         Text {
                           textFormat: Text.PlainText
-                          text: "• Desktop " + ((clientObj && clientObj.workspace) ? (clientObj.workspace.name || clientObj.workspace.id) : "1")
+                          text: (clientObj && clientObj.workspace && clientObj.workspace.id < 0)
+                                ? "• Minimized"
+                                : ("• Desktop " + ((clientObj && clientObj.workspace) ? (clientObj.workspace.name || clientObj.workspace.id) : "1"))
                           font.family: "Segoe UI, sans-serif"
                           font.pixelSize: 9
                           color: root.isDark ? Qt.rgba(1, 1, 1, 0.60) : Qt.rgba(0, 0, 0, 0.50)

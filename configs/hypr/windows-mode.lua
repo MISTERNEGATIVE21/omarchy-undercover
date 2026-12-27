@@ -14,8 +14,12 @@
 -- =============================================================================
 
 local home = os.getenv("HOME")
+local xdg_config = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
+local xdg_state = os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")
 local script_dir = debug.getinfo(1, "S").source:sub(2):match("(.*/)")
 local candidate_settings = {
+  xdg_config .. "/omarchy-undercover/settings.conf",
+  home .. "/.config/omarchy-undercover/settings.conf",
   home .. "/omarchy-undercover/settings.conf",
   home .. "/.config/omarchy/plugins/omarchy-undercover/settings.conf",
   home .. "/.config/omarchy/plugins/undercover/settings.conf",
@@ -61,6 +65,8 @@ local variant       = get_setting("THEME_VARIANT", "dark")
 
 -- Check state file first (highest precedence)
 local state_paths = {
+  xdg_state .. "/omarchy/undercover/state",
+  home .. "/.local/state/omarchy/undercover/state",
   home .. "/omarchy-undercover/state",
   home .. "/.config/omarchy/plugins/omarchy-undercover/state",
   home .. "/.config/omarchy/plugins/undercover/state",
@@ -71,11 +77,14 @@ for _, sp in ipairs(state_paths) do
     local s = sf:read("*l")
     sf:close()
     if s then
-      if s:find("light") then variant = "light"
-      elseif s:find("dark") then variant = "dark" end
-      if s:find("win") or s:find("windows") then mode = "windows" end
-      if s:find("mac") or s:find("ios") or s:find("omarchy") then mode = s end
-      break
+      s = s:gsub("%s+", ""):lower()
+      if s ~= "" then
+        if s:find("light") then variant = "light"
+        elseif s:find("dark") then variant = "dark" end
+        if s:find("win") or s:find("windows") then mode = "windows"
+        elseif s:find("mac") or s:find("ios") or s:find("omarchy") then mode = s end
+        break
+      end
     end
   end
 end
@@ -441,14 +450,18 @@ local function configure_windows_titlebars()
   local bar_bg = is_light and "rgb(f3f3f3)" or "rgb(202020)"
   local bar_text = is_light and "rgb(1c1c1c)" or "rgb(ffffff)"
 
+  local titlebar_tag = "omarchy-titlebar"
+  local has_app_icon = hl.get_config and (hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil) or false
   local win_hyprbars = {
     enabled = true,
-    workspace_tag = "omarchy-floating-workspace",
+    workspace_tag = titlebar_tag,
     bar_height = 30,
     bar_color = bar_bg,
     col = { text = bar_text },
     bar_text_font = "Segoe UI",
     bar_text_size = 10,
+    bar_title_enabled = not has_app_icon,
+    bar_app_icon = has_app_icon or nil,
     bar_buttons_alignment = "right",
     button_rounding = 0,
     bar_text_align = "left",
@@ -459,47 +472,62 @@ local function configure_windows_titlebars()
     bar_precedence_over_border = true,
   }
 
+  local function enforce_win_hyprbars(hb)
+    hb.enabled = true
+    hb.workspace_tag = titlebar_tag
+    hb.bar_height = 30
+    hb.bar_color = bar_bg
+    hb.col = { text = bar_text }
+    hb.bar_text_font = "Segoe UI"
+    hb.bar_text_size = 10
+    hb.bar_title_enabled = not has_app_icon
+    hb.bar_app_icon = has_app_icon or nil
+    hb.bar_buttons_alignment = "right"
+    hb.button_rounding = 0
+    hb.bar_text_align = "left"
+    hb.icon_on_hover = false
+    hb.bar_button_padding = 8
+    hb.bar_padding = 10
+    hb.bar_part_of_window = true
+    hb.bar_precedence_over_border = true
+  end
+
+  local real_config = hl.config
+  if hl._undercover_config_wrapper and hl.config == hl._undercover_config_wrapper then
+    real_config = hl._orig_config_undercover or hl.config
+  else
+    hl._orig_config_undercover = hl.config
+  end
+
+  local config_wrapper = function(tbl)
+    if tbl and tbl.plugin and tbl.plugin.hyprbars then
+      enforce_win_hyprbars(tbl.plugin.hyprbars)
+    end
+    return real_config(tbl)
+  end
+  hl._undercover_config_wrapper = config_wrapper
+  hl.config = config_wrapper
+
   hl.config({
     plugin = {
       hyprbars = win_hyprbars,
     },
   })
 
-  -- Intercept hl.config so that when workspace-modes.lua configures titlebars,
-  -- Windows 11 controls settings take precedence.
-  if not hl._orig_config_undercover then
-    hl._orig_config_undercover = hl.config
-  end
-  hl.config = function(tbl)
-    if tbl and tbl.plugin and tbl.plugin.hyprbars then
-      local hb = tbl.plugin.hyprbars
-      hb.enabled = true
-      hb.workspace_tag = "omarchy-floating-workspace"
-      hb.bar_height = 30
-      hb.bar_color = bar_bg
-      hb.col = { text = bar_text }
-      hb.bar_buttons_alignment = "right"
-      hb.button_rounding = 0
-      hb.bar_text_align = "left"
-      hb.icon_on_hover = false
-      hb.bar_button_padding = 8
-      hb.bar_padding = 10
-      hb.bar_part_of_window = true
-      hb.bar_precedence_over_border = true
-    end
-    return hl._orig_config_undercover(tbl)
-  end
-
   -- Directly register authentic Windows 11 window controls on the right:
   -- Close (×), Maximize (□), Minimize (−)
+  local buttons_registered = false
+  local minimize_action = "'" .. find_script("omarchy-undercover-minimize"):gsub("'", "'\\''") .. "' minimize %WINDOW%"
   local function register_windows_buttons()
-    local add_btn = hl._real_hyprbars_add_button or (hl.plugin and hl.plugin.hyprbars and hl.plugin.hyprbars.add_button)
+    if buttons_registered then return end
+    local add_btn = hl._real_hyprbars_add_button
     if not add_btn then return end
+    buttons_registered = true
     local window_target = 'window = "address:%WINDOW%"'
     pcall(function()
       -- 1. Close: Rightmost button (×)
       add_btn({
-        bg_color = bar_bg,
+        bg_color = "rgba(00000000)",
         fg_color = bar_text,
         size = 20,
         icon = "×",
@@ -507,7 +535,7 @@ local function configure_windows_titlebars()
       })
       -- 2. Maximize: Middle button (□)
       add_btn({
-        bg_color = bar_bg,
+        bg_color = "rgba(00000000)",
         fg_color = bar_text,
         size = 20,
         icon = "□",
@@ -515,33 +543,36 @@ local function configure_windows_titlebars()
       })
       -- 3. Minimize: Leftmost button (−)
       add_btn({
-        bg_color = bar_bg,
+        bg_color = "rgba(00000000)",
         fg_color = bar_text,
         size = 20,
         icon = "−",
-        action = "omarchy-hyprland-window-minimize %WINDOW%",
+        action = minimize_action,
       })
     end)
   end
 
   if hl.plugin and hl.plugin.hyprbars and hl.plugin.hyprbars.add_button then
-    if not hl._real_hyprbars_add_button then
+    if hl.plugin.hyprbars.add_button ~= hl._undercover_add_button_wrapper then
       hl._real_hyprbars_add_button = hl.plugin.hyprbars.add_button
     end
     register_windows_buttons()
 
-    -- Intercept subsequent calls from workspace-modes.lua to prevent monotone button pollution
-    -- and ensure Windows 11 controls are preserved whenever workspace-modes initializes titlebars
-    hl.plugin.hyprbars.add_button = function(spec)
+    -- Block subsequent button calls from workspace-modes.lua so only the three
+    -- Windows 11 controls are registered per plugin load.
+    local add_button_wrapper = function()
       register_windows_buttons()
     end
+    hl._undercover_add_button_wrapper = add_button_wrapper
+    hl.plugin.hyprbars.add_button = add_button_wrapper
   end
 
-  -- Tag all application windows so Hyprbars renders Windows 11 controls on every window
+  -- Tag all application windows so Hyprbars renders Windows 11 controls on floating windows
+  -- without polluting omarchy-floating-workspace (which controls shadows/opacity).
   pcall(function()
     hl.window_rule({
       match = { class = ".*" },
-      tag = "+omarchy-floating-workspace",
+      tag = "+" .. titlebar_tag,
     })
   end)
 
@@ -550,7 +581,7 @@ local function configure_windows_titlebars()
     hl.on("window.open", function(win)
       if win and win.address then
         pcall(function()
-          hl.dispatch(hl.dsp.window.tag({ tag = "+omarchy-floating-workspace", window = "address:" .. win.address }))
+          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. titlebar_tag, window = "address:" .. win.address }))
         end)
       end
     end)
@@ -560,7 +591,7 @@ local function configure_windows_titlebars()
   pcall(function()
     for _, win in ipairs(hl.get_windows and hl.get_windows() or {}) do
       if win.address then
-        hl.dispatch(hl.dsp.window.tag({ tag = "+omarchy-floating-workspace", window = "address:" .. win.address }))
+        hl.dispatch(hl.dsp.window.tag({ tag = "+" .. titlebar_tag, window = "address:" .. win.address }))
       end
     end
   end)
@@ -568,11 +599,14 @@ local function configure_windows_titlebars()
   -- Hook into workspace-modes.apply so mode stays locked to Windows 11 on workspace layout changes
   local ok, wm = pcall(require, "default.hypr.workspace-modes")
   if ok and wm and wm.apply then
-    if not wm._orig_apply_undercover then
+    local real_apply = wm.apply
+    if wm._undercover_apply_wrapper and wm.apply == wm._undercover_apply_wrapper then
+      real_apply = wm._orig_apply_undercover or wm.apply
+    else
       wm._orig_apply_undercover = wm.apply
     end
-    wm.apply = function(...)
-      local res = wm._orig_apply_undercover(...)
+    local apply_wrapper = function(...)
+      local res = real_apply(...)
       if hl and hl.config then
         hl.config({
           plugin = {
@@ -584,12 +618,14 @@ local function configure_windows_titlebars()
       pcall(function()
         for _, win in ipairs(hl.get_windows and hl.get_windows() or {}) do
           if win.address then
-            hl.dispatch(hl.dsp.window.tag({ tag = "+omarchy-floating-workspace", window = "address:" .. win.address }))
+            hl.dispatch(hl.dsp.window.tag({ tag = "+" .. titlebar_tag, window = "address:" .. win.address }))
           end
         end
       end)
       return res
     end
+    wm._undercover_apply_wrapper = apply_wrapper
+    wm.apply = apply_wrapper
   end
 end
 

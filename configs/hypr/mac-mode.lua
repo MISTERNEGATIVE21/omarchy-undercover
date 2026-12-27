@@ -3,8 +3,12 @@
 -- =============================================================================
 
 local home = os.getenv("HOME")
+local xdg_config = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
+local xdg_state = os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")
 local script_dir = debug.getinfo(1, "S").source:sub(2):match("(.*/)")
 local candidate_settings = {
+  xdg_config .. "/omarchy-undercover/settings.conf",
+  home .. "/.config/omarchy-undercover/settings.conf",
   home .. "/omarchy-undercover/settings.conf",
   home .. "/.config/omarchy/plugins/omarchy-undercover/settings.conf",
   home .. "/.config/omarchy/plugins/undercover/settings.conf",
@@ -38,6 +42,8 @@ end
 local mode = get_setting("MODE", "")
 local variant = get_setting("THEME_VARIANT", "dark")
 local state_paths = {
+  xdg_state .. "/omarchy/undercover/state",
+  home .. "/.local/state/omarchy/undercover/state",
   home .. "/omarchy-undercover/state",
   home .. "/.config/omarchy/plugins/omarchy-undercover/state",
   home .. "/.config/omarchy/plugins/undercover/state",
@@ -48,10 +54,14 @@ for _, sp in ipairs(state_paths) do
     local s = sf:read("*l")
     sf:close()
     if s then
-      if s:find("light") then variant = "light"
-      elseif s:find("dark") then variant = "dark" end
-      if s:find("mac") or s:find("ios") then mode = "mac" end
-      break
+      s = s:gsub("%s+", ""):lower()
+      if s ~= "" then
+        if s:find("light") then variant = "light"
+        elseif s:find("dark") then variant = "dark" end
+        if s:find("mac") or s:find("ios") then mode = "mac"
+        elseif s:find("win") or s:find("omarchy") then mode = s end
+        break
+      end
     end
   end
 end
@@ -344,24 +354,65 @@ local function configure_mac_titlebars()
 
   if not plugin_available then return end
 
+  local titlebar_tag = "omarchy-titlebar"
+  local inactive_btn = is_light and "rgba(00000020)" or "rgba(ffffff20)"
   local mac_hyprbars = {
     enabled = true,
-    workspace_tag = "omarchy-floating-workspace",
+    workspace_tag = titlebar_tag,
     bar_height = 28,
     bar_color = bar_bg,
     col = { text = bar_text },
     bar_text_font = "SF Pro Display",
     bar_text_size = 11,
     bar_text_align = "center",
+    bar_title_enabled = true,
+    bar_app_icon = false,
     bar_buttons_alignment = "left",
     bar_padding = 12,
     bar_button_padding = 8,
     button_rounding = 10,
     icon_on_hover = true,
-    inactive_button_color = is_light and "rgba(00000020)" or "rgba(ffffff20)",
+    inactive_button_color = inactive_btn,
     bar_part_of_window = true,
     bar_precedence_over_border = true,
   }
+
+  local function enforce_mac_hyprbars(hb)
+    hb.enabled = true
+    hb.workspace_tag = titlebar_tag
+    hb.bar_height = 28
+    hb.bar_color = bar_bg
+    hb.col = { text = bar_text }
+    hb.bar_text_font = "SF Pro Display"
+    hb.bar_text_size = 11
+    hb.bar_text_align = "center"
+    hb.bar_title_enabled = true
+    hb.bar_app_icon = false
+    hb.bar_buttons_alignment = "left"
+    hb.bar_padding = 12
+    hb.bar_button_padding = 8
+    hb.button_rounding = 10
+    hb.icon_on_hover = true
+    hb.inactive_button_color = inactive_btn
+    hb.bar_part_of_window = true
+    hb.bar_precedence_over_border = true
+  end
+
+  local real_config = hl.config
+  if hl._undercover_config_wrapper and hl.config == hl._undercover_config_wrapper then
+    real_config = hl._orig_config_undercover or hl.config
+  else
+    hl._orig_config_undercover = hl.config
+  end
+
+  local config_wrapper = function(tbl)
+    if tbl and tbl.plugin and tbl.plugin.hyprbars then
+      enforce_mac_hyprbars(tbl.plugin.hyprbars)
+    end
+    return real_config(tbl)
+  end
+  hl._undercover_config_wrapper = config_wrapper
+  hl.config = config_wrapper
 
   hl.config({
     plugin = {
@@ -369,36 +420,15 @@ local function configure_mac_titlebars()
     },
   })
 
-  -- Intercept hl.config so that when workspace-modes.lua configures titlebars,
-  -- macOS traffic light settings take precedence over standard right-aligned buttons.
-  if not hl._orig_config_undercover then
-    hl._orig_config_undercover = hl.config
-  end
-  hl.config = function(tbl)
-    if tbl and tbl.plugin and tbl.plugin.hyprbars then
-      local hb = tbl.plugin.hyprbars
-      hb.enabled = true
-      hb.workspace_tag = "omarchy-floating-workspace"
-      hb.bar_height = 28
-      hb.bar_color = bar_bg
-      hb.col = { text = bar_text }
-      hb.bar_buttons_alignment = "left"
-      hb.button_rounding = 10
-      hb.bar_text_align = "center"
-      hb.icon_on_hover = true
-      hb.bar_button_padding = 8
-      hb.bar_padding = 12
-      hb.bar_part_of_window = true
-      hb.bar_precedence_over_border = true
-    end
-    return hl._orig_config_undercover(tbl)
-  end
-
   -- Directly register authentic macOS traffic lights on the left:
   -- Red dot (Close), Yellow dot (Minimize), Green dot (Maximize / Zoom)
+  local buttons_registered = false
+  local minimize_action = "'" .. find_script("omarchy-undercover-minimize"):gsub("'", "'\\''") .. "' minimize %WINDOW%"
   local function register_mac_buttons()
-    local add_btn = hl._real_hyprbars_add_button or (hl.plugin and hl.plugin.hyprbars and hl.plugin.hyprbars.add_button)
+    if buttons_registered then return end
+    local add_btn = hl._real_hyprbars_add_button
     if not add_btn then return end
+    buttons_registered = true
     local window_target = 'window = "address:%WINDOW%"'
     pcall(function()
       -- 1. Close: Red dot (#ff5f56)
@@ -415,7 +445,7 @@ local function configure_mac_titlebars()
         fg_color = "rgb(5c3b00)",
         size = 13,
         icon = "−",
-        action = "omarchy-hyprland-window-minimize %WINDOW%",
+        action = minimize_action,
       })
       -- 3. Maximize / Zoom: Green dot (#27c93f)
       add_btn({
@@ -429,23 +459,26 @@ local function configure_mac_titlebars()
   end
 
   if hl.plugin and hl.plugin.hyprbars and hl.plugin.hyprbars.add_button then
-    if not hl._real_hyprbars_add_button then
+    if hl.plugin.hyprbars.add_button ~= hl._undercover_add_button_wrapper then
       hl._real_hyprbars_add_button = hl.plugin.hyprbars.add_button
     end
     register_mac_buttons()
 
-    -- Intercept subsequent calls from workspace-modes.lua to prevent monotone button pollution
-    -- and ensure traffic lights are preserved whenever workspace-modes initializes titlebars
-    hl.plugin.hyprbars.add_button = function(spec)
+    -- Block subsequent monotone button calls from workspace-modes.lua so only
+    -- the three macOS traffic lights are registered per plugin load.
+    local add_button_wrapper = function()
       register_mac_buttons()
     end
+    hl._undercover_add_button_wrapper = add_button_wrapper
+    hl.plugin.hyprbars.add_button = add_button_wrapper
   end
 
-  -- Tag all application windows so Hyprbars renders traffic lights on every window
+  -- Tag all application windows so Hyprbars renders traffic lights on floating windows
+  -- without polluting omarchy-floating-workspace (which controls shadows/opacity).
   pcall(function()
     hl.window_rule({
       match = { class = ".*" },
-      tag = "+omarchy-floating-workspace",
+      tag = "+" .. titlebar_tag,
     })
   end)
 
@@ -454,7 +487,7 @@ local function configure_mac_titlebars()
     hl.on("window.open", function(win)
       if win and win.address then
         pcall(function()
-          hl.dispatch(hl.dsp.window.tag({ tag = "+omarchy-floating-workspace", window = "address:" .. win.address }))
+          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. titlebar_tag, window = "address:" .. win.address }))
         end)
       end
     end)
@@ -464,7 +497,7 @@ local function configure_mac_titlebars()
   pcall(function()
     for _, win in ipairs(hl.get_windows and hl.get_windows() or {}) do
       if win.address then
-        hl.dispatch(hl.dsp.window.tag({ tag = "+omarchy-floating-workspace", window = "address:" .. win.address }))
+        hl.dispatch(hl.dsp.window.tag({ tag = "+" .. titlebar_tag, window = "address:" .. win.address }))
       end
     end
   end)
@@ -472,11 +505,14 @@ local function configure_mac_titlebars()
   -- Hook into workspace-modes.apply so mode stays locked to macOS on workspace layout changes
   local ok, wm = pcall(require, "default.hypr.workspace-modes")
   if ok and wm and wm.apply then
-    if not wm._orig_apply_undercover then
+    local real_apply = wm.apply
+    if wm._undercover_apply_wrapper and wm.apply == wm._undercover_apply_wrapper then
+      real_apply = wm._orig_apply_undercover or wm.apply
+    else
       wm._orig_apply_undercover = wm.apply
     end
-    wm.apply = function(...)
-      local res = wm._orig_apply_undercover(...)
+    local apply_wrapper = function(...)
+      local res = real_apply(...)
       if hl and hl.config then
         hl.config({
           plugin = {
@@ -488,12 +524,14 @@ local function configure_mac_titlebars()
       pcall(function()
         for _, win in ipairs(hl.get_windows and hl.get_windows() or {}) do
           if win.address then
-            hl.dispatch(hl.dsp.window.tag({ tag = "+omarchy-floating-workspace", window = "address:" .. win.address }))
+            hl.dispatch(hl.dsp.window.tag({ tag = "+" .. titlebar_tag, window = "address:" .. win.address }))
           end
         end
       end)
       return res
     end
+    wm._undercover_apply_wrapper = apply_wrapper
+    wm.apply = apply_wrapper
   end
 end
 
