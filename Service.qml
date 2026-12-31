@@ -270,7 +270,6 @@ Item {
 
     MacScreensaverOverlay {
       required property var modelData
-      required property int index
 
       screen: modelData
       owner: root
@@ -278,7 +277,7 @@ Item {
       active: root.screensaverActive
       isPreview: root.screensaverPreviewMode
       isLightMode: root.isLightMode
-      isPrimaryScreen: index === 0
+      isPrimaryScreen: !Quickshell.screens || Quickshell.screens.length === 0 || Quickshell.screens[0] === modelData
     }
   }
 

@@ -95,20 +95,33 @@ ShellRoot {
     property string currentDisguise: "mac-dark"
     property string currentWallpaper: "macOS-Dark.jpg"
     property string pluginDir: Quickshell.env("OMARCHY_PLUGIN_DIR") || (settingsWin.homeDir + "/.config/omarchy/plugins/omarchy-undercover")
+    property string settingsConfPath: {
+      var c = Quickshell.env("XDG_CONFIG_HOME")
+      if (c && c.length > 0) return c + "/omarchy-undercover/settings.conf"
+      return settingsWin.homeDir + "/.config/omarchy-undercover/settings.conf"
+    }
+    property string statePath: {
+      var s = Quickshell.env("XDG_STATE_HOME")
+      if (s && s.length > 0) return s + "/omarchy/undercover/state"
+      return settingsWin.homeDir + "/.local/state/omarchy/undercover/state"
+    }
 
     function runCmd(cmd) {
       Quickshell.execDetached(["bash", "-c", cmd])
     }
 
     function saveSetting(key, val) {
-      var cmd = "mkdir -p " + settingsWin.pluginDir + " && " +
-                "touch " + settingsWin.pluginDir + "/settings.conf && " +
-                "if grep -q '^" + key + "=' " + settingsWin.pluginDir + "/settings.conf; then " +
-                "  sed -i 's/^" + key + "=.*/" + key + "=" + val + "/' " + settingsWin.pluginDir + "/settings.conf; " +
-                "else " +
-                "  echo '" + key + "=" + val + "' >> " + settingsWin.pluginDir + "/settings.conf; " +
-                "fi"
-      runCmd(cmd)
+      var safeKey = String(key || "").replace(/[^A-Z0-9_]/g, "")
+      if (!safeKey) return
+      var safeVal = String(val !== undefined && val !== null ? val : "")
+      var script = "cfg=\"$1\"; key=\"$2\"; val=\"$3\"; " +
+                   "mkdir -p \"$(dirname \"$cfg\")\" && touch \"$cfg\" && " +
+                   "if grep -q \"^${key}=\" \"$cfg\"; then " +
+                   "  sed -i \"s|^${key}=.*|${key}=${val}|\" \"$cfg\"; " +
+                   "else " +
+                   "  printf '%s=%s\\n' \"$key\" \"$val\" >> \"$cfg\"; " +
+                   "fi"
+      Quickshell.execDetached(["bash", "-c", script, "_", settingsWin.settingsConfPath, safeKey, safeVal])
     }
 
     // Dock Items Arrangement & Pinned Apps Management
@@ -409,8 +422,9 @@ ShellRoot {
     // Reactive Watcher on State
     FileView {
       id: stateWatcher
-      path: settingsWin.pluginDir + "/state"
+      path: settingsWin.statePath
       watchChanges: true
+      printErrors: false
       onLoaded: {
         var s = text().trim()
         settingsWin.currentDisguise = s || "mac-dark"
@@ -427,8 +441,9 @@ ShellRoot {
     // Reactive Watcher on settings.conf
     FileView {
       id: settingsWatcher
-      path: settingsWin.pluginDir + "/settings.conf"
+      path: settingsWin.settingsConfPath
       watchChanges: true
+      printErrors: false
       onLoaded: {
         var s = text()
         settingsWin.autohideActive = (s.indexOf("AUTOHIDE=true") !== -1)
@@ -1267,6 +1282,7 @@ ShellRoot {
                               Layout.fillWidth: true
                               spacing: 1
                               Text {
+                                Layout.fillWidth: true
                                 text: modelData.name
                                 font.family: "SF Pro Text, -apple-system, sans-serif"
                                 font.pixelSize: 11
@@ -1560,13 +1576,14 @@ ShellRoot {
 
                 Rectangle {
                   Layout.fillWidth: true
-                  implicitHeight: 220
+                  implicitHeight: dockPrefsCol.implicitHeight + 32
                   radius: 10
                   color: settingsWin.cardBg
                   border.color: settingsWin.cardBorder
                   border.width: 1
 
                   ColumnLayout {
+                    id: dockPrefsCol
                     anchors.fill: parent
                     anchors.margins: 16
                     spacing: 14
@@ -1643,7 +1660,9 @@ ShellRoot {
                     // Auto-hide Dock Toggle
                     RowLayout {
                       Layout.fillWidth: true
+                      spacing: 12
                       ColumnLayout {
+                        Layout.fillWidth: true
                         spacing: 2
                         Text {
                           text: "Automatically hide and show the Dock"
@@ -1707,7 +1726,9 @@ ShellRoot {
                     // Keyboard Shortcuts
                     RowLayout {
                       Layout.fillWidth: true
+                      spacing: 12
                       ColumnLayout {
+                        Layout.fillWidth: true
                         spacing: 2
                         Text {
                           text: "macOS Keyboard Shortcuts"
@@ -1717,13 +1738,14 @@ ShellRoot {
                           color: settingsWin.textPrimary
                         }
                         Text {
+                          Layout.fillWidth: true
                           text: "Configure Spotlight (Cmd+Space), Mission Control, and tiling keys"
                           font.family: "SF Pro Text, -apple-system, sans-serif"
                           font.pixelSize: 11
                           color: settingsWin.textSecondary
+                          wrapMode: Text.WordWrap
                         }
                       }
-                      Item { Layout.fillWidth: true }
                       Button {
                         text: "Customize Shortcuts"
                         onClicked: settingsWin.runCmd("omarchy-undercover-settings --legacy -s")
@@ -2327,11 +2349,12 @@ ShellRoot {
                       }
 
                       Rectangle {
-                        implicitWidth: 120; implicitHeight: 26
+                        implicitWidth: Math.max(120, fsPreviewText.implicitWidth + 24); implicitHeight: 26
                         radius: 13
                         color: settingsWin.accentColor
 
                         Text {
+                          id: fsPreviewText
                           anchors.centerIn: parent
                           text: "Fullscreen Preview"
                           font.family: "SF Pro Text, -apple-system, sans-serif"
@@ -2351,13 +2374,14 @@ ShellRoot {
                       }
 
                       Rectangle {
-                        implicitWidth: 125; implicitHeight: 26
+                        implicitWidth: Math.max(125, lockPreviewText.implicitWidth + 24); implicitHeight: 26
                         radius: 13
                         color: Qt.rgba(255, 255, 255, 0.2)
                         border.color: Qt.rgba(255, 255, 255, 0.3)
                         border.width: 1
 
                         Text {
+                          id: lockPreviewText
                           anchors.centerIn: parent
                           text: "Preview Lock Screen"
                           font.family: "SF Pro Text, -apple-system, sans-serif"
@@ -2547,12 +2571,13 @@ ShellRoot {
                       }
 
                       Rectangle {
-                        implicitWidth: 130; implicitHeight: 28; radius: 6
+                        implicitWidth: Math.max(130, localVideoBtnText.implicitWidth + 24); implicitHeight: 28; radius: 6
                         color: settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)
                         border.color: settingsWin.cardBorder
                         border.width: 1
 
                         Text {
+                          id: localVideoBtnText
                           anchors.centerIn: parent
                           text: "📁 Local Video..."
                           font.family: "SF Pro Text, -apple-system, sans-serif"
@@ -2680,13 +2705,14 @@ ShellRoot {
 
                       Rectangle {
                         id: dlBtn
-                        implicitWidth: 120; implicitHeight: 34
+                        implicitWidth: Math.max(120, dlBtnText.implicitWidth + 24); implicitHeight: 34
                         radius: 6
                         readonly property bool isBusy: settingsWin.screensaverDownloadingId !== ""
                         readonly property bool canDownload: urlInput.text.trim().length > 5 && !dlBtn.isBusy
                         color: dlBtn.canDownload ? settingsWin.accentColor : (settingsWin.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
 
                         Text {
+                          id: dlBtnText
                           anchors.centerIn: parent
                           text: dlBtn.isBusy ? "Downloading…" : "Download & Set"
                           font.family: "SF Pro Text, -apple-system, sans-serif"
@@ -2850,6 +2876,7 @@ ShellRoot {
                                 Layout.fillWidth: true
                                 spacing: 1
                                 Text {
+                                  Layout.fillWidth: true
                                   text: modelData.name
                                   font.family: "SF Pro Text, -apple-system, sans-serif"
                                   font.pixelSize: 12
@@ -2858,16 +2885,18 @@ ShellRoot {
                                   elide: Text.ElideRight
                                 }
                                 Text {
+                                  Layout.fillWidth: true
                                   text: modelData.size + (modelData.installed ? " • Ready" : " • YouTube")
                                   font.family: "SF Pro Text, -apple-system, sans-serif"
                                   font.pixelSize: 10
                                   color: settingsWin.textSecondary
+                                  elide: Text.ElideRight
                                 }
                               }
 
                               Rectangle {
                                 z: 10
-                                implicitWidth: modelData.installed ? (isSelected ? 65 : 75) : 85
+                                implicitWidth: Math.max(modelData.installed ? (isSelected ? 65 : 75) : 85, presetActionText.implicitWidth + 22)
                                 implicitHeight: 26
                                 radius: 13
                                 color: isSelected
@@ -2879,6 +2908,7 @@ ShellRoot {
                                 border.width: (isSelected || settingsWin.screensaverDownloadingId === modelData.id) ? 1 : 0
 
                                 Text {
+                                  id: presetActionText
                                   anchors.centerIn: parent
                                   text: isSelected ? "Active" : (modelData.installed ? "Set Active" : (settingsWin.screensaverDownloadingId === modelData.id ? "Downloading…" : "Download"))
                                   font.family: "SF Pro Text, -apple-system, sans-serif"
@@ -4553,13 +4583,14 @@ ShellRoot {
 
                 Rectangle {
                   Layout.fillWidth: true
-                  implicitHeight: 230
+                  implicitHeight: aboutCol.implicitHeight + 40
                   radius: 10
                   color: settingsWin.cardBg
                   border.color: settingsWin.cardBorder
                   border.width: 1
 
                   ColumnLayout {
+                    id: aboutCol
                     anchors.fill: parent
                     anchors.margins: 20
                     spacing: 14
